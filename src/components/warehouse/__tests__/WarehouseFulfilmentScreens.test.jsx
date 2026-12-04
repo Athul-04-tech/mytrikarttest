@@ -170,9 +170,10 @@ describe('Warehouse Fulfilment Screens (Phases A & B)', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.queryByTestId('warehouse-nav-shipments')).not.toBeInTheDocument();
-    });
+    expect(
+      await screen.findByTestId('manager-fulfilment-feature-disabled')
+    ).toHaveTextContent('This feature is not turned on yet.');
+    expect(screen.getByTestId('warehouse-nav-shipments')).toBeInTheDocument();
   });
 
   // 2. Shipment step display, full pick, short-pick dialog with required reason and warning, exception state, and double-click protection
@@ -2282,37 +2283,230 @@ describe('Warehouse Returns Screens (Phase E)', () => {
     ).toBeInTheDocument();
   });
 
-  // 7. 404 hides the returns area quietly when feature switches are off
-  it('quietly hides manager, seller, and admin returns sections when the server returns 404 (feature switches off)', async () => {
-    apiRequest.mockRejectedValue({
+  // 7. 404 shows "This feature is not turned on yet." without redirecting, tab clicks render Hub Handovers and Returns screens, empty state shows clear text, and manager of another hub gets a clear permission message
+  it('stays on the page and shows "This feature is not turned on yet." when 404 is returned (no redirect to Home)', async () => {
+    apiRequest.mockImplementation((url) => {
+      if (url.includes('/api/warehouse/me/')) {
+        return Promise.resolve({
+          warehouse: {
+            id: 20,
+            name: 'Demo Warehouse',
+            code: 'DEMO-01',
+            is_active: true,
+          },
+          profile: {
+            id: 211,
+            username: 'demo_warehouse',
+            first_name: 'Demo',
+            last_name: 'Warehouse Manager',
+          },
+        });
+      }
+      return Promise.reject({
+        status: 404,
+        data: { detail: 'Not found.' },
+      });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/warehouse/dashboard']}>
+        <AuthContext.Provider
+          value={{
+            isLoggedIn: true,
+            currentUser: {
+              id: 211,
+              username: 'demo_warehouse',
+              role: 'warehouse_manager',
+            },
+          }}
+        >
+          <WarehouseDashboardPage />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByTestId('assigned-warehouse-card')
+    ).toBeInTheDocument();
+
+    // Click "Hub Handovers" tab -> stays on Hub Handovers and shows "This feature is not turned on yet."
+    fireEvent.click(screen.getByTestId('warehouse-nav-handovers'));
+    expect(
+      await screen.findByTestId('manager-handovers-feature-disabled')
+    ).toHaveTextContent('This feature is not turned on yet.');
+    expect(
+      screen.queryByTestId('assigned-warehouse-card')
+    ).not.toBeInTheDocument();
+
+    // Click "Returns" tab -> stays on Returns and shows "This feature is not turned on yet."
+    fireEvent.click(screen.getByTestId('warehouse-nav-returns'));
+    expect(
+      await screen.findByTestId('manager-returns-feature-disabled')
+    ).toHaveTextContent('This feature is not turned on yet.');
+    expect(
+      screen.queryByTestId('assigned-warehouse-card')
+    ).not.toBeInTheDocument();
+
+    // Also verify Seller and Admin sections show "This feature is not turned on yet." on 404
+    render(<SellerHandoversSection />);
+    expect(
+      await screen.findByTestId('seller-handovers-feature-disabled')
+    ).toHaveTextContent('This feature is not turned on yet.');
+
+    render(<SellerReturnsSection />);
+    expect(
+      await screen.findByTestId('seller-returns-feature-disabled')
+    ).toHaveTextContent('This feature is not turned on yet.');
+
+    render(<AdminReturnsSection />);
+    expect(
+      await screen.findByTestId('admin-returns-feature-disabled')
+    ).toHaveTextContent('This feature is not turned on yet.');
+  });
+
+  // 8. Tab clicks render Hub Handovers and Returns screens with clear empty states when switches are on and data is empty
+  it('renders Hub Handovers ("No handovers expected yet.") and Returns ("No returns expected yet.") on tab click when switches are on and data is empty', async () => {
+    apiRequest.mockImplementation((url) => {
+      if (url.includes('/api/warehouse/me/')) {
+        return Promise.resolve({
+          warehouse: {
+            id: 20,
+            name: 'Demo Warehouse',
+            code: 'DEMO-01',
+            is_active: true,
+          },
+          profile: {
+            id: 211,
+            username: 'demo_warehouse',
+            first_name: 'Demo',
+            last_name: 'Warehouse Manager',
+          },
+        });
+      }
+      if (url.includes('/api/warehouse/manager/handovers/')) {
+        return Promise.resolve({ results: [] });
+      }
+      if (url.includes('/api/warehouse/returns/manager/')) {
+        return Promise.resolve({ results: [] });
+      }
+      return Promise.resolve({ results: [] });
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/warehouse/dashboard']}>
+        <AuthContext.Provider
+          value={{
+            isLoggedIn: true,
+            currentUser: {
+              id: 211,
+              username: 'demo_warehouse',
+              role: 'warehouse_manager',
+            },
+          }}
+        >
+          <WarehouseDashboardPage />
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(
+      await screen.findByTestId('assigned-warehouse-card')
+    ).toBeInTheDocument();
+
+    // Click Hub Handovers tab
+    fireEvent.click(screen.getByTestId('warehouse-nav-handovers'));
+    expect(
+      await screen.findByTestId('manager-handovers-section')
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId('hub-handovers-empty')
+    ).toHaveTextContent('No handovers expected yet.');
+
+    // Click Returns tab
+    fireEvent.click(screen.getByTestId('warehouse-nav-returns'));
+    expect(
+      await screen.findByTestId('manager-returns-section')
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId('manager-returns-empty')
+    ).toHaveTextContent('No returns expected yet.');
+  });
+
+  // 9. Manager without an active assignment / manager of another hub gets a clear permission message
+  it('shows a clear permission message when a manager of another hub or without assignment receives 403 or 404 on hub handover or return actions', async () => {
+    // 1) Manager receiving a handover that belongs to another hub -> server returns 404 "Handover not found in this hub." or 403
+    apiRequest.mockResolvedValueOnce({
+      results: [
+        {
+          id: 777,
+          handover_number: 'HND-777',
+          vendor_order_id: 577,
+          order_number: 'MK-2026-577',
+          status: 'in_transit',
+          deadline_at: '2026-11-30T08:00:00Z',
+          lines: [
+            {
+              id: 877,
+              sku: 'SKU-777',
+              product_name: 'Hub Item',
+              expected_quantity: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(<ManagerHandoversSection />);
+    fireEvent.click(await screen.findByTestId('open-hub-receive-btn-777'));
+
+    apiRequest.mockRejectedValueOnce({
+      status: 403,
+      data: { detail: 'An active warehouse manager assignment is required.' },
+    });
+    fireEvent.click(screen.getByTestId('hub-accept-handover-btn'));
+    expect(
+      await screen.findByTestId('hub-receive-general-error')
+    ).toHaveTextContent('An active warehouse manager assignment is required.');
+
+    // 2) Manager receiving a return that belongs to another hub -> server returns "Return request not found in this hub."
+    apiRequest.mockResolvedValueOnce({
+      results: [
+        {
+          rma_id: 977,
+          rma_number: 'RMA-977',
+          vendor_order_id: 577,
+          status: 'approved',
+          requested_action: 'return',
+          warehouse_id: 20,
+          lines: [
+            {
+              return_request_item_id: 888,
+              order_item_id: 788,
+              sku: 'SKU-777',
+              expected_quantity: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(<ManagerReturnsSection />);
+    fireEvent.click(
+      await screen.findByTestId('open-manager-return-receive-btn-977')
+    );
+    fireEvent.click(
+      screen.getByTestId('open-manager-return-confirm-dialog-btn')
+    );
+
+    apiRequest.mockRejectedValueOnce({
       status: 404,
-      data: { detail: 'HTTP 404 Error' },
+      data: { detail: 'Return request not found in this hub.' },
     });
-
-    const onManagerDisabled = vi.fn();
-    const { container: mgrContainer } = render(
-      <ManagerReturnsSection onFeatureDisabled={onManagerDisabled} />
+    fireEvent.click(
+      screen.getByTestId('confirm-manager-return-receive-submit-btn')
     );
-    await waitFor(() => {
-      expect(onManagerDisabled).toHaveBeenCalled();
-    });
-    expect(mgrContainer).toBeEmptyDOMElement();
-
-    const onSellerDisabled = vi.fn();
-    const { container: sellerContainer } = render(
-      <SellerReturnsSection onFeatureDisabled={onSellerDisabled} />
-    );
-    await waitFor(() => {
-      expect(onSellerDisabled).toHaveBeenCalled();
-    });
-    expect(sellerContainer).toBeEmptyDOMElement();
-
-    const { container: adminContainer } = render(<AdminReturnsSection />);
-    await waitFor(() => {
-      expect(
-        screen.queryByTestId('admin-returns-section')
-      ).not.toBeInTheDocument();
-    });
-    expect(adminContainer).toBeEmptyDOMElement();
+    expect(
+      await screen.findByTestId('manager-return-general-error')
+    ).toHaveTextContent('Return request not found in this hub.');
   });
 });

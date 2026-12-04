@@ -44,10 +44,43 @@ export default function AdminSidebar({
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { logout } = useAuth();
+  const { currentUser, logout } = useAuth();
   const [openGroups, setOpenGroups] = useState(['catalog', 'people', 'orders', 'warehouse', 'finance', 'insights', 'platform']);
+  const [reportCenterAvailable, setReportCenterAvailable] = useState(false);
 
-  const activeSection = location.pathname === '/admin' ? 'dashboard' : location.pathname.replace('/admin/', '');
+  const activeSection =
+    location.pathname === '/admin'
+      ? 'dashboard'
+      : location.pathname.replace('/admin/', '').split('/')[0];
+
+  const isStaffAdmin = Boolean(
+    currentUser &&
+      (currentUser.role === 'admin' || currentUser.is_staff || currentUser.is_superuser)
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isStaffAdmin) {
+      setReportCenterAvailable(false);
+      return;
+    }
+    const checkReportCenter = async () => {
+      try {
+        const data = await apiRequest('/api/reports/center/');
+        if (!cancelled) {
+          setReportCenterAvailable(Boolean(data && Array.isArray(data.reports)));
+        }
+      } catch {
+        if (!cancelled) {
+          setReportCenterAvailable(false);
+        }
+      }
+    };
+    checkReportCenter();
+    return () => {
+      cancelled = true;
+    };
+  }, [isStaffAdmin]);
 
   const toggleGroup = (groupId) => {
     setOpenGroups(prev => 
@@ -63,16 +96,24 @@ export default function AdminSidebar({
       return matches ? group : null;
     }
 
-    const filteredItems = group.items.filter(item => 
+    const visibleItems = group.items.filter(item => {
+      if (item.id === 'report-center' && !reportCenterAvailable) {
+        return false;
+      }
+      return true;
+    });
+
+    const filteredItems = visibleItems.filter(item => 
       item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.desc.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
+    if (visibleItems.length === 0) return null;
     if (searchQuery && filteredItems.length === 0) return null;
 
     return {
       ...group,
-      items: searchQuery ? filteredItems : group.items
+      items: searchQuery ? filteredItems : visibleItems
     };
   }).filter(Boolean);
 
@@ -248,6 +289,7 @@ export default function AdminSidebar({
                           <button
                             key={item.id}
                             type="button"
+                            data-testid={`admin-nav-${item.id}`}
                             onClick={() => handleItemClick(item.id)}
                             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-all cursor-pointer ${
                               isCurrent

@@ -69,7 +69,17 @@ export default function SellerReturnsSection({
   }, [fetchSellerReceipts]);
 
   if (featureDisabled) {
-    return null;
+    return (
+      <section
+        data-testid="seller-returns-feature-disabled"
+        className="bg-white rounded-3xl border border-[#EAE3DC] p-6 sm:p-8 shadow-xs text-center space-y-2 text-xs"
+      >
+        <Boxes className="w-8 h-8 text-[#FA661C] mx-auto opacity-80" />
+        <p className="font-bold text-sm text-[#1A2420]">
+          This feature is not turned on yet.
+        </p>
+      </section>
+    );
   }
 
   const openConfirmHandbackModal = (receipt) => {
@@ -247,7 +257,7 @@ export default function SellerReturnsSection({
         >
           <Boxes className="w-8 h-8 text-[#FA661C] mx-auto opacity-80" />
           <p className="font-bold text-sm text-[#1A2420]">
-            No returned goods receipts yet
+            No returns expected yet.
           </p>
           <p className="text-[#6B6058]">
             When a platform hub receives and inspects returned goods for your parcels, the receipt and inspection results will appear here.

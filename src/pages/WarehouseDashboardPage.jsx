@@ -181,10 +181,6 @@ export default function WarehouseDashboardPage() {
   const [movementsLoading, setMovementsLoading] = useState(false);
   const [movementsError, setMovementsError] = useState('');
 
-  // Pick & Pack Fulfilment feature switch state (hidden quietly when server returns 404)
-  const [pickPackAvailable, setPickPackAvailable] = useState(true);
-  const [handoversAvailable, setHandoversAvailable] = useState(true);
-  const [returnsAvailable, setReturnsAvailable] = useState(true);
   const [selectedShipmentId, setSelectedShipmentId] = useState(() =>
     deriveShipmentIdFromPath(location.pathname)
   );
@@ -443,6 +439,9 @@ export default function WarehouseDashboardPage() {
       stock: 'Warehouse Stock Lots — MytriKart Warehouse',
       movements: 'Warehouse Stock Movements — MytriKart Warehouse',
       'rate-cards': 'Warehouse Rate Cards & Estimates — MytriKart Warehouse',
+      shipments: 'Pick & Pack Fulfilment — MytriKart Warehouse',
+      handovers: 'Hub Handovers Inbox — MytriKart Warehouse',
+      returns: 'Hub Returns Inbox — MytriKart Warehouse',
     };
     document.title = titles[activeSection] || 'Warehouse Manager Home — MytriKart';
   }, [activeSection]);
@@ -1065,62 +1064,56 @@ export default function WarehouseDashboardPage() {
               <span>Rate Cards</span>
             </button>
 
-            {pickPackAvailable && (
-              <button
-                type="button"
-                data-testid="warehouse-nav-shipments"
-                onClick={() => {
-                  setSelectedRequestId(null);
-                  switchSection('shipments', '/warehouse/shipments');
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
-                  activeSection === 'shipments'
-                    ? 'bg-[#FA661C] text-white shadow-xs'
-                    : 'bg-white text-[#6B6058] border border-[#EAE3DC] hover:text-[#FA661C]'
-                }`}
-              >
-                <PackageCheck className="w-3.5 h-3.5" />
-                <span>Pick &amp; Pack</span>
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="warehouse-nav-shipments"
+              onClick={() => {
+                setSelectedRequestId(null);
+                switchSection('shipments', '/warehouse/shipments');
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
+                activeSection === 'shipments'
+                  ? 'bg-[#FA661C] text-white shadow-xs'
+                  : 'bg-white text-[#6B6058] border border-[#EAE3DC] hover:text-[#FA661C]'
+              }`}
+            >
+              <PackageCheck className="w-3.5 h-3.5" />
+              <span>Pick &amp; Pack</span>
+            </button>
 
-            {handoversAvailable && (
-              <button
-                type="button"
-                data-testid="warehouse-nav-handovers"
-                onClick={() => {
-                  setSelectedRequestId(null);
-                  switchSection('handovers', '/warehouse/handovers');
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
-                  activeSection === 'handovers'
-                    ? 'bg-[#FA661C] text-white shadow-xs'
-                    : 'bg-white text-[#6B6058] border border-[#EAE3DC] hover:text-[#FA661C]'
-                }`}
-              >
-                <Boxes className="w-3.5 h-3.5" />
-                <span>Hub Handovers</span>
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="warehouse-nav-handovers"
+              onClick={() => {
+                setSelectedRequestId(null);
+                switchSection('handovers', '/warehouse/handovers');
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
+                activeSection === 'handovers'
+                  ? 'bg-[#FA661C] text-white shadow-xs'
+                  : 'bg-white text-[#6B6058] border border-[#EAE3DC] hover:text-[#FA661C]'
+              }`}
+            >
+              <Boxes className="w-3.5 h-3.5" />
+              <span>Hub Handovers</span>
+            </button>
 
-            {returnsAvailable && (
-              <button
-                type="button"
-                data-testid="warehouse-nav-returns"
-                onClick={() => {
-                  setSelectedRequestId(null);
-                  switchSection('returns', '/warehouse/returns');
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
-                  activeSection === 'returns'
-                    ? 'bg-[#FA661C] text-white shadow-xs'
-                    : 'bg-white text-[#6B6058] border border-[#EAE3DC] hover:text-[#FA661C]'
-                }`}
-              >
-                <PackageCheck className="w-3.5 h-3.5" />
-                <span>Returns</span>
-              </button>
-            )}
+            <button
+              type="button"
+              data-testid="warehouse-nav-returns"
+              onClick={() => {
+                setSelectedRequestId(null);
+                switchSection('returns', '/warehouse/returns');
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
+                activeSection === 'returns'
+                  ? 'bg-[#FA661C] text-white shadow-xs'
+                  : 'bg-white text-[#6B6058] border border-[#EAE3DC] hover:text-[#FA661C]'
+              }`}
+            >
+              <PackageCheck className="w-3.5 h-3.5" />
+              <span>Returns</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -3191,64 +3184,38 @@ export default function WarehouseDashboardPage() {
               />
             )}
 
-            {/* SECTION 6: PICK & PACK ORDER FULFILMENT (Phases A & B; mounted when active or on home to probe switch) */}
-            {(activeSection === 'shipments' || activeSection === 'home') &&
-              warehouse &&
-              pickPackAvailable && (
-                <div
-                  className={activeSection === 'shipments' ? 'block' : 'hidden'}
-                >
-                  <ManagerFulfilmentSection
-                    initialShipmentId={selectedShipmentId}
-                    onSelectShipmentId={(id) => {
-                      setSelectedShipmentId(id);
-                      if (id) {
-                        navigate(`/warehouse/shipments/${id}`);
-                      } else if (activeSection === 'shipments') {
-                        navigate('/warehouse/shipments');
-                      }
-                    }}
-                    onFeatureDisabled={() => {
-                      setPickPackAvailable(false);
-                      if (activeSection === 'shipments') {
-                        switchSection('home', '/warehouse/dashboard');
-                      }
-                    }}
-                    onUnauthorized={handleUnauthorized}
-                  />
-                </div>
-              )}
+            {/* SECTION 6: PICK & PACK ORDER FULFILMENT (Phases A & B) */}
+            {activeSection === 'shipments' && warehouse && (
+              <ManagerFulfilmentSection
+                initialShipmentId={selectedShipmentId}
+                onSelectShipmentId={(id) => {
+                  setSelectedShipmentId(id);
+                  if (id) {
+                    navigate(`/warehouse/shipments/${id}`);
+                  } else if (activeSection === 'shipments') {
+                    navigate('/warehouse/shipments');
+                  }
+                }}
+                onUnauthorized={handleUnauthorized}
+              />
+            )}
 
             {/* SECTION 7: HUB HANDOVERS INBOX & RECEIVING (Phase D) */}
-            {activeSection === 'handovers' &&
-              warehouse &&
-              handoversAvailable && (
-                <ManagerHandoversSection
-                  onOpenShipment={(shipmentId) => {
-                    setSelectedShipmentId(shipmentId);
-                    setActiveSection('shipments');
-                    navigate(`/warehouse/shipments/${shipmentId}`);
-                  }}
-                  onFeatureDisabled={() => {
-                    setHandoversAvailable(false);
-                    switchSection('home', '/warehouse/dashboard');
-                  }}
-                  onUnauthorized={handleUnauthorized}
-                />
-              )}
+            {activeSection === 'handovers' && warehouse && (
+              <ManagerHandoversSection
+                onOpenShipment={(shipmentId) => {
+                  setSelectedShipmentId(shipmentId);
+                  setActiveSection('shipments');
+                  navigate(`/warehouse/shipments/${shipmentId}`);
+                }}
+                onUnauthorized={handleUnauthorized}
+              />
+            )}
 
             {/* SECTION 8: HUB RETURNS INBOX & INSPECTION (Phase E) */}
-            {activeSection === 'returns' &&
-              warehouse &&
-              returnsAvailable && (
-                <ManagerReturnsSection
-                  onFeatureDisabled={() => {
-                    setReturnsAvailable(false);
-                    switchSection('home', '/warehouse/dashboard');
-                  }}
-                  onUnauthorized={handleUnauthorized}
-                />
-              )}
+            {activeSection === 'returns' && warehouse && (
+              <ManagerReturnsSection onUnauthorized={handleUnauthorized} />
+            )}
           </>
         )}
       </main>

@@ -71,7 +71,17 @@ export default function ManagerReturnsSection({
   }, [fetchReturnsInbox]);
 
   if (featureDisabled) {
-    return null;
+    return (
+      <section
+        data-testid="manager-returns-feature-disabled"
+        className="bg-white rounded-3xl border border-[#EAE3DC] p-6 sm:p-8 shadow-xs text-center space-y-2 text-xs"
+      >
+        <Boxes className="w-8 h-8 text-[#FA661C] mx-auto opacity-80" />
+        <p className="font-bold text-sm text-[#1A2420]">
+          This feature is not turned on yet.
+        </p>
+      </section>
+    );
   }
 
   const openRmaForReceive = (rmaRow) => {
@@ -217,7 +227,7 @@ export default function ManagerReturnsSection({
             >
               <Boxes className="w-8 h-8 text-[#FA661C] mx-auto opacity-80" />
               <p className="font-bold text-sm text-[#1A2420]">
-                No expected returns at this hub
+                No returns expected yet.
               </p>
               <p className="text-[#6B6058]">
                 Approved customer RMAs routed to your warehouse hub will appear here for physical receipt and inspection.

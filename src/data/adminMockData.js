@@ -65,6 +65,7 @@ export const ADMIN_NAV_GROUPS = [
     label: 'Insights & Reports',
     iconName: 'BarChart3',
     items: [
+      { id: 'report-center', label: 'Reports', desc: 'Run and download Sales & Orders and Tax supporting reports.' },
       { id: 'reports', label: 'Analytics & Financial BI', desc: 'Real-time sales analytics, revenue metrics, and financial report summaries.' }
     ]
   },

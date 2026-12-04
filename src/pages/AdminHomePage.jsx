@@ -16,6 +16,7 @@ import SellerOrderDetailView from '../components/seller-dashboard/subviews/Selle
 import VendorHubModule from '../components/admin/modules/VendorHubModule';
 import RmaModule from '../components/admin/modules/RmaModule';
 import ReportsModule from '../components/admin/modules/ReportsModule';
+import ReportCenterModule from '../components/admin/modules/ReportCenterModule';
 import ProductReviewModule from '../components/admin/modules/ProductReviewModule';
 import GovernanceQueueModule from '../components/admin/modules/GovernanceQueueModule';
 import CmsModule from '../components/admin/modules/CmsModule';
@@ -217,6 +218,8 @@ export default function AdminHomePage() {
         return <WarehouseModule key="warehouse-hub-assignments" initialTab="hub-assignments" />;
       case 'warehouse-returns':
         return <WarehouseModule key="warehouse-returns" initialTab="returns" />;
+      case 'report-center':
+        return <ReportCenterModule reportKey={recordId || ''} />;
       case 'reports':
         return <ReportsModule />;
 

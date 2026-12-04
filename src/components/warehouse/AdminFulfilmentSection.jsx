@@ -204,10 +204,7 @@ export function AdminShipmentsSection({ warehouses = [] }) {
         setFeatureDisabled(false);
       } catch (err) {
         const detail = String(err?.data?.detail || err?.message || '');
-        if (
-          err?.status === 404 &&
-          (/disabled/i.test(detail) || detail === 'HTTP 404 Error')
-        ) {
+        if (err?.status === 404) {
           setFeatureDisabled(true);
           return;
         }
@@ -224,7 +221,16 @@ export function AdminShipmentsSection({ warehouses = [] }) {
   }, [fetchAdminShipments, page, statusFilter, warehouseFilter]);
 
   if (featureDisabled) {
-    return null;
+    return (
+      <div
+        data-testid="admin-shipments-feature-disabled"
+        className="bg-white rounded-3xl border border-[#EAE3DC] p-6 sm:p-8 shadow-xs text-center space-y-2 text-xs"
+      >
+        <p className="font-bold text-sm text-[#1A2420]">
+          This feature is not turned on yet.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -1542,7 +1548,16 @@ export function AdminHubOperationsSection({ warehouses = [] }) {
   }, [fetchHubOperationsData]);
 
   if (featureDisabled) {
-    return null;
+    return (
+      <div
+        data-testid="admin-hub-operations-feature-disabled"
+        className="bg-white rounded-3xl border border-[#EAE3DC] p-6 sm:p-8 shadow-xs text-center space-y-2 text-xs"
+      >
+        <p className="font-bold text-sm text-[#1A2420]">
+          This feature is not turned on yet.
+        </p>
+      </div>
+    );
   }
 
   const handleOpenAssignConfirm = (e) => {
@@ -2175,7 +2190,16 @@ export function AdminReturnsSection({ warehouses = [] }) {
   }, [fetchAdminReturns]);
 
   if (featureDisabled) {
-    return null;
+    return (
+      <div
+        data-testid="admin-returns-feature-disabled"
+        className="bg-white rounded-3xl border border-[#EAE3DC] p-6 sm:p-8 shadow-xs text-center space-y-2 text-xs"
+      >
+        <p className="font-bold text-sm text-[#1A2420]">
+          This feature is not turned on yet.
+        </p>
+      </div>
+    );
   }
 
   const openAdminReceive = (rma) => {
@@ -2487,7 +2511,7 @@ export function AdminReturnsSection({ warehouses = [] }) {
           data-testid="admin-returns-empty"
           className="py-10 text-center text-[#6B6058] border border-dashed border-[#EAE3DC] rounded-2xl"
         >
-          No pending return requests awaiting hub receipt.
+          No returns expected yet.
         </div>
       ) : (
         <div className="space-y-4">

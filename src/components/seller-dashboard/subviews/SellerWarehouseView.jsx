@@ -65,8 +65,6 @@ export default function SellerWarehouseView({ vendorProfile }) {
   const logout = auth?.logout;
 
   const [activeTab, setActiveTab] = useState('requests'); // 'requests' | 'stock' | 'handovers' | 'returns'
-  const [handoversAvailable, setHandoversAvailable] = useState(true);
-  const [returnsAvailable, setReturnsAvailable] = useState(true);
 
   // Available warehouses & seller variants
   const [availableWarehouses, setAvailableWarehouses] = useState([]);
@@ -895,37 +893,33 @@ export default function SellerWarehouseView({ vendorProfile }) {
           <span>My Warehouse Stock ({stockCount})</span>
         </button>
 
-        {handoversAvailable && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('handovers')}
-            data-testid="seller-wh-tab-handovers"
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 cursor-pointer transition-colors ${
-              activeTab === 'handovers'
-                ? 'bg-[#FA661C] text-white'
-                : 'bg-white border border-[#EAE3DC] text-[#6B6058] hover:text-[#1A2420]'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Handovers to Hub</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setActiveTab('handovers')}
+          data-testid="seller-wh-tab-handovers"
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 cursor-pointer transition-colors ${
+            activeTab === 'handovers'
+              ? 'bg-[#FA661C] text-white'
+              : 'bg-white border border-[#EAE3DC] text-[#6B6058] hover:text-[#1A2420]'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5" />
+          <span>Handovers to Hub</span>
+        </button>
 
-        {returnsAvailable && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('returns')}
-            data-testid="seller-wh-tab-returns"
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 cursor-pointer transition-colors ${
-              activeTab === 'returns'
-                ? 'bg-[#FA661C] text-white'
-                : 'bg-white border border-[#EAE3DC] text-[#6B6058] hover:text-[#1A2420]'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            <span>Returned Goods</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setActiveTab('returns')}
+          data-testid="seller-wh-tab-returns"
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 cursor-pointer transition-colors ${
+            activeTab === 'returns'
+              ? 'bg-[#FA661C] text-white'
+              : 'bg-white border border-[#EAE3DC] text-[#6B6058] hover:text-[#1A2420]'
+          }`}
+        >
+          <Package className="w-3.5 h-3.5" />
+          <span>Returned Goods</span>
+        </button>
       </div>
 
       {/* TAB 1: MY STORAGE REQUESTS */}
@@ -2086,25 +2080,13 @@ export default function SellerWarehouseView({ vendorProfile }) {
       )}
 
       {/* TAB 3: HANDOVERS TO PLATFORM HUB (Phase D) */}
-      {activeTab === 'handovers' && handoversAvailable && (
-        <SellerHandoversSection
-          onFeatureDisabled={() => {
-            setHandoversAvailable(false);
-            setActiveTab('requests');
-          }}
-          onUnauthorized={handleUnauthorized}
-        />
+      {activeTab === 'handovers' && (
+        <SellerHandoversSection onUnauthorized={handleUnauthorized} />
       )}
 
       {/* TAB 4: RETURNED GOODS & HANDBACK CONFIRMATION (Phase E) */}
-      {activeTab === 'returns' && returnsAvailable && (
-        <SellerReturnsSection
-          onFeatureDisabled={() => {
-            setReturnsAvailable(false);
-            setActiveTab('requests');
-          }}
-          onUnauthorized={handleUnauthorized}
-        />
+      {activeTab === 'returns' && (
+        <SellerReturnsSection onUnauthorized={handleUnauthorized} />
       )}
 
       {/* CREATE NEW STORAGE REQUEST MODAL (Native <dialog>) */}

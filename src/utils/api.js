@@ -150,18 +150,39 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
   return data;
 }
 
-export async function fetchProtectedFile(endpoint) {
+export function parseContentDispositionFilename(headerValue) {
+  if (!headerValue || typeof headerValue !== 'string') return '';
+  const utf8Match = headerValue.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+  if (utf8Match && utf8Match[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, ''));
+    } catch {
+      return utf8Match[1].trim().replace(/^["']|["']$/g, '');
+    }
+  }
+  const plainMatch = headerValue.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i);
+  const raw = plainMatch ? (plainMatch[1] || plainMatch[2] || '') : '';
+  return raw.trim().replace(/^["']|["']$/g, '');
+}
+
+export async function fetchProtectedFileWithMeta(endpoint) {
   const url = endpoint.startsWith('http')
     ? endpoint
     : `${BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
-  const requestFile = () => fetch(url, {
-    headers: inMemoryAccessToken ? { Authorization: `Bearer ${inMemoryAccessToken}` } : {},
-  });
+  const getToken = () =>
+    inMemoryAccessToken || (typeof window !== 'undefined' ? localStorage.getItem('mk_access_token') : null);
+  const requestFile = () => {
+    const token = getToken();
+    return fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  };
+
   let response;
   try {
     response = await requestFile();
   } catch (error) {
-    throw new ApiError(error?.message || 'Could not load the document.', 0, null);
+    throw new ApiError(error?.message || 'Could not download the file.', 0, null);
   }
 
   if (response.status === 401 && inMemoryRefreshToken) {
@@ -184,10 +205,28 @@ export async function fetchProtectedFile(endpoint) {
 
   if (!response.ok) {
     let data = null;
-    try { data = await response.json(); } catch { /* response may be plain text */ }
-    throw new ApiError(data?.detail || `Document request failed (${response.status}).`, response.status, data);
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      try { data = await response.json(); } catch { data = null; }
+    } else {
+      try {
+        const text = await response.text();
+        try { data = JSON.parse(text); } catch { data = text ? { detail: text } : null; }
+      } catch { data = null; }
+    }
+    const detail = (data && (data.detail || data.message)) || `File request failed (${response.status}).`;
+    throw new ApiError(typeof detail === 'string' ? detail : `File request failed (${response.status}).`, response.status, data);
   }
-  return response.blob();
+
+  const blob = await response.blob();
+  const filename = parseContentDispositionFilename(response.headers.get('content-disposition'));
+  const contentType = response.headers.get('content-type') || '';
+  return { blob, filename, contentType };
+}
+
+export async function fetchProtectedFile(endpoint) {
+  const { blob } = await fetchProtectedFileWithMeta(endpoint);
+  return blob;
 }
 
 export async function openProtectedFile(endpoint) {

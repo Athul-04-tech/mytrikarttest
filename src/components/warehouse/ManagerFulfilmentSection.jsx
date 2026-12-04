@@ -238,9 +238,19 @@ export default function ManagerFulfilmentSection({
     }
   }, [activeShipmentId, fetchShipmentDetail]);
 
-  // If feature is disabled (404), hide quietly
+  // If feature is disabled (404), stay on the page and show message
   if (featureDisabled) {
-    return null;
+    return (
+      <section
+        data-testid="manager-fulfilment-feature-disabled"
+        className="bg-white rounded-3xl border border-[#EAE3DC] p-6 sm:p-8 shadow-xs text-center space-y-2 text-xs"
+      >
+        <Boxes className="w-8 h-8 text-[#FA661C] mx-auto opacity-80" />
+        <p className="font-bold text-sm text-[#1A2420]">
+          This feature is not turned on yet.
+        </p>
+      </section>
+    );
   }
 
   const openShipment = (shipmentId) => {
