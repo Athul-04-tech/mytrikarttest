@@ -218,16 +218,29 @@ export default function DynamicAttributesSection({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      brandAuthInputRef.current?.click();
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl text-[11px] font-bold text-[#FA661C] bg-white border border-[#FA661C] hover:bg-[#FFF3EC] btn-interactive shrink-0"
-                  >
-                    Replace Document
-                  </button>
+                  <div className="flex items-center space-x-2 shrink-0">
+                    {!brandAuthDocument.isPendingUpload && (brandAuthDocument.url || brandAuthDocument.document) && (
+                      <a
+                        href={brandAuthDocument.url || brandAuthDocument.document}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3.5 py-1.5 rounded-xl text-[11px] font-bold text-[#16523F] bg-white border border-[#16523F] hover:bg-[#E8F4F0] btn-interactive shrink-0"
+                      >
+                        View Document
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        brandAuthInputRef.current?.click();
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl text-[11px] font-bold text-[#FA661C] bg-white border border-[#FA661C] hover:bg-[#FFF3EC] btn-interactive shrink-0"
+                    >
+                      Replace Document
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import SellerAddProductPage from '../SellerAddProductPage';
 import { SellerProductsProvider } from '../../context/SellerProductsContext';
@@ -38,6 +39,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
         <SellerProductsProvider>
           <Routes>
             <Route path="/seller/products/new" element={<SellerAddProductPage />} />
+            <Route path="/seller/products/:id/edit" element={<SellerAddProductPage />} />
           </Routes>
         </SellerProductsProvider>
       </MemoryRouter>
@@ -193,5 +195,298 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
       );
       expect(screen.getByText(/Brand Authorization Error: An authorization document is required/i)).toBeTruthy();
     });
+  });
+
+  it('5. defaults to the first leaf category in a 4-level tree and highlights current category by ID in edit mode', async () => {
+    const deepTree = [
+      {
+        id: 1,
+        name: 'Fashion',
+        slug: 'fashion',
+        has_children: true,
+        children: [
+          {
+            id: 2,
+            name: 'Men',
+            slug: 'men',
+            has_children: true,
+            children: [
+              {
+                id: 3,
+                name: 'Shirts',
+                slug: 'mens-shirts',
+                has_children: true,
+                children: [
+                  { id: 4, name: 'Linen Shirts', slug: 'linen-shirts', has_children: false, children: [] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 5,
+        name: 'Women',
+        slug: 'women',
+        has_children: true,
+        children: [
+          { id: 6, name: 'Shirts', slug: 'womens-shirts', has_children: false, children: [] },
+        ],
+      },
+    ];
+
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint) => {
+      if (endpoint.includes('/api/products/brands/')) return Promise.resolve([]);
+      if (endpoint === '/api/products/categories/') return Promise.resolve(deepTree);
+      if (endpoint.includes('/attributes/')) return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/77/detail/') {
+        return Promise.resolve({
+          id: 77,
+          name: 'Women Silk Shirt',
+          slug: 'women-silk-shirt',
+          category: 6,
+          category_name: 'Shirts',
+          category_path: [
+            { id: 5, name: 'Women', slug: 'women' },
+            { id: 6, name: 'Shirts', slug: 'womens-shirts' },
+          ],
+          variants: [],
+          attribute_values: [],
+        });
+      }
+      return Promise.resolve([]);
+    });
+
+    // Create mode: defaults to first leaf (ID 4: Fashion > Men > Shirts > Linen Shirts)
+    const r1 = renderComponent();
+    await waitFor(() => {
+      expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent(
+        'Fashion › Men › Shirts › Linen Shirts (ID: 4)'
+      );
+    });
+    r1.unmount();
+
+    // Edit mode: highlights ID 6 (Women > Shirts) without colliding with Men > Shirts
+    render(
+      <MemoryRouter initialEntries={['/seller/products/77/edit']}>
+        <SellerProductsProvider>
+          <Routes>
+            <Route path="/seller/products/:id/edit" element={<SellerAddProductPage />} />
+          </Routes>
+        </SellerProductsProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent('Women › Shirts (ID: 6)');
+      expect(screen.getByRole('button', { name: /Shirts/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+
+  it('6. edit mode loads all published product fields (official_brand, brand_authorization, description, mrp, variants, dropdown & variation attributes, meta, images) and submits without re-uploading or wiping variants', async () => {
+    const deepTree = [
+      {
+        id: 5,
+        name: 'Women',
+        slug: 'women',
+        has_children: true,
+        children: [
+          { id: 6, name: 'Shirts', slug: 'womens-shirts', has_children: false, children: [] },
+        ],
+      },
+    ];
+
+    const categoryAttrs = [
+      {
+        id: 201,
+        attribute_name: 'Fit',
+        field_type: 'dropdown',
+        is_required: true,
+        is_variation_capable: false,
+        allowed_values: [
+          { id: 501, value: 'Regular' },
+          { id: 502, value: 'Slim' },
+        ],
+      },
+      {
+        id: 202,
+        attribute_name: 'Color',
+        field_type: 'dropdown',
+        is_required: true,
+        is_variation_capable: true,
+        allowed_values: [
+          { id: 601, value: 'Black' },
+          { id: 602, value: 'White' },
+        ],
+      },
+    ];
+
+    const publishedDetail = {
+      id: 88,
+      name: 'Nike Women Dri-FIT Shirt',
+      slug: 'nike-women-dri-fit-shirt',
+      description: 'Breathable athletic shirt engineered for daily training.',
+      category: 6,
+      category_name: 'Shirts',
+      category_path: [
+        { id: 5, name: 'Women', slug: 'women' },
+        { id: 6, name: 'Shirts', slug: 'womens-shirts' },
+      ],
+      hsn_code: '62063000',
+      meta_title: 'Nike Dri-FIT Shirt | MytriKart',
+      meta_description: 'Buy official Nike Dri-FIT shirt.',
+      shipping_override_enabled: true,
+      refund_warranty_override_enabled: false,
+      official_brand: 10,
+      official_brand_name: 'Nike',
+      brand_authorization: {
+        id: 901,
+        document: 'http://127.0.0.1:8000/api/products/admin/products/88/brand-authorization/',
+        uploaded_at: '2026-12-10T10:00:00Z',
+      },
+      brand_authorization_access_url: 'http://127.0.0.1:8000/api/products/admin/products/88/brand-authorization/',
+      attribute_values: [
+        {
+          id: 701,
+          category_attribute: 201,
+          attribute_name: 'Fit',
+          value: 501,
+          value_name: 'Regular',
+          raw_value: '',
+        },
+      ],
+      variants: [
+        {
+          id: 301,
+          attributes: { Color: 'Black' },
+          sku_code: 'NIKE-BLK-S',
+          price: '2499.00',
+          mrp: '3499.00',
+          stock_quantity: 12,
+          is_active: true,
+        },
+        {
+          id: 302,
+          attributes: { Color: 'White' },
+          sku_code: 'NIKE-WHT-S',
+          price: '2599.00',
+          mrp: '3599.00',
+          stock_quantity: 8,
+          is_active: true,
+        },
+      ],
+    };
+
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint, options) => {
+      if (endpoint === '/api/products/brands/') return Promise.resolve([{ id: 10, name: 'Nike' }]);
+      if (endpoint === '/api/products/categories/') return Promise.resolve(deepTree);
+      if (endpoint === '/api/products/categories/6/attributes/') return Promise.resolve(categoryAttrs);
+      if (endpoint === '/api/products/vendor/products/88/detail/') return Promise.resolve(publishedDetail);
+      if (endpoint === '/api/products/vendor/products/88/images/') {
+        return Promise.resolve([{ id: 801, image: '/media/nike-shirt.jpg', is_primary: true }]);
+      }
+      if (endpoint === '/api/products/vendor/products/88/' && options?.method === 'PATCH') {
+        return Promise.resolve({ id: 88, name: publishedDetail.name });
+      }
+      if (endpoint === '/api/products/vendor/products/88/attributes/' && options?.method === 'POST') {
+        return Promise.resolve({ updated: 1 });
+      }
+      if (endpoint.startsWith('/api/products/vendor/products/88/variants/') && options?.method === 'PATCH') {
+        return Promise.resolve([]);
+      }
+      if (endpoint === '/api/products/vendor/products/88/submit/' && options?.method === 'POST') {
+        return Promise.resolve({ id: 88, status: 'pending_review' });
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/seller/products/88/edit']}>
+        <SellerProductsProvider>
+          <Routes>
+            <Route path="/seller/products/:id/edit" element={<SellerAddProductPage />} />
+            <Route path="/seller/products" element={<div>Seller Products List</div>} />
+          </Routes>
+        </SellerProductsProvider>
+      </MemoryRouter>
+    );
+
+    // Wait for product + variants + attributes + variation seeding to finish loading
+    await waitFor(() => {
+      expect(screen.getAllByDisplayValue('NIKE-WHT-S').length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'Regular' }).className).toContain('bg-[#FA661C]');
+      expect(screen.getByRole('button', { name: 'Black' }).className).toContain('bg-[#FA661C]');
+    });
+
+    // 1. Core fields & SEO & HSN
+    expect(screen.getByLabelText(/Product Listing Title/i)).toHaveValue('Nike Women Dri-FIT Shirt');
+    expect(screen.getByLabelText(/Comprehensive Product Description/i)).toHaveValue(
+      'Breathable athletic shirt engineered for daily training.'
+    );
+    expect(screen.getByLabelText(/Statutory HSN/i)).toHaveValue('62063000');
+    expect(screen.getByLabelText(/^Meta Title$/i)).toHaveValue('Nike Dri-FIT Shirt | MytriKart');
+    expect(screen.getByLabelText(/^Meta Description$/i)).toHaveValue('Buy official Nike Dri-FIT shirt.');
+
+    // 2. Official Brand & Free-Text Brand
+    expect(screen.getByLabelText(/Official Brand Selection/i)).toHaveValue('10');
+    expect(screen.getByLabelText(/Free-Text Brand Name/i)).toHaveValue('Nike');
+
+    // 3. Brand Authorization Document mapped & viewable without re-upload
+    expect(screen.getByText('Authorization Document Added')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /View Document/i })).toHaveAttribute(
+      'href',
+      'http://127.0.0.1:8000/api/products/admin/products/88/brand-authorization/'
+    );
+
+    // 4. Dropdown attribute selected (Regular) & Variation attributes seeded (Black, White)
+    expect(screen.getByRole('button', { name: 'Regular' }).className).toContain('bg-[#FA661C]');
+    expect(screen.getByRole('button', { name: 'Black' }).className).toContain('bg-[#FA661C]');
+    expect(screen.getByRole('button', { name: 'White' }).className).toContain('bg-[#FA661C]');
+
+    // 5. Variants NOT wiped & MRP/price/stock preserved
+    expect(screen.getByText('2 Combinations Generated')).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('NIKE-BLK-S').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('NIKE-WHT-S').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('3499.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('3599.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('2499.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('2599.00').length).toBeGreaterThan(0);
+
+    // 6. Submit passes without re-uploading brand authorization and without creating duplicate variants
+    fireEvent.click(screen.getByText('Publish Listing to Catalog'));
+
+    await waitFor(() => {
+      expect(apiModule.apiRequest).toHaveBeenCalledWith(
+        '/api/products/vendor/products/88/submit/',
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+
+    // Must NOT re-upload brand auth or POST new variants
+    expect(apiModule.apiRequest).not.toHaveBeenCalledWith(
+      '/api/products/vendor/products/88/brand-authorization/',
+      expect.anything()
+    );
+    expect(apiModule.apiRequest).not.toHaveBeenCalledWith(
+      '/api/products/vendor/products/88/variants/',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    // Must PATCH existing variants by ID and send Fit dropdown by value_id
+    expect(apiModule.apiRequest).toHaveBeenCalledWith(
+      '/api/products/vendor/products/88/variants/301/',
+      expect.objectContaining({ method: 'PATCH' })
+    );
+    expect(apiModule.apiRequest).toHaveBeenCalledWith(
+      '/api/products/vendor/products/88/variants/302/',
+      expect.objectContaining({ method: 'PATCH' })
+    );
+    expect(apiModule.apiRequest).toHaveBeenCalledWith(
+      '/api/products/vendor/products/88/attributes/',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify([{ category_attribute_id: 201, value_id: 501 }]),
+      })
+    );
   });
 });

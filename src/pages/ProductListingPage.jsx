@@ -6,7 +6,10 @@ import DeliveryModal from '../components/modals/DeliveryModal';
 import ProductCard from '../components/products/ProductCard';
 import { apiRequest } from '../utils/api';
 import { useToast } from '../context/ToastContext';
-import { findCategoryNode, getDescendantCategoryKeys } from '../utils/categoryUtils';
+import {
+  findCategoryTrail,
+  getDescendantCategoryIds,
+} from '../utils/categoryUtils';
 import { 
   Filter, 
   Layers, 
@@ -54,7 +57,8 @@ function normalizeProduct(p) {
     slug: p.slug,
     category: p.category_name || 'General',
     categoryId: p.category,
-    categorySlug: (p.category_name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    categorySlug: p.category_slug || '',
+    categoryPath: Array.isArray(p.category_path) ? p.category_path : null,
     price: `₹${rawPrice.toLocaleString('en-IN')}`,
     rawPrice,
     originalPrice: originalPriceFormatted,
@@ -93,15 +97,31 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
   const currentPage = parseInt(searchParams.get('page') || '1', 10);
   const pageSize = 12;
 
-  // Fetch Published Products & Category Tree on Mount or when search query changes
+  const activeServerCategoryParam = useMemo(() => {
+    if (activeSubcategorySlug && activeSubcategorySlug !== 'all') return activeSubcategorySlug;
+    if (activeCategorySlug && activeCategorySlug !== 'all' && activeCategorySlug !== 'for-you') return activeCategorySlug;
+    return null;
+  }, [activeCategorySlug, activeSubcategorySlug]);
+
+  // Fetch Published Products & Category Tree on Mount or when server filters change
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
     setError(null);
 
-    const productsEndpoint = searchQuery 
-      ? `/api/products/published/?search=${encodeURIComponent(searchQuery)}`
-      : '/api/products/published/';
+    const apiParams = new URLSearchParams();
+    if (searchQuery) {
+      apiParams.set('search', searchQuery);
+    }
+    if (activeServerCategoryParam) {
+      if (/^\d+$/.test(activeServerCategoryParam)) {
+        apiParams.set('category', activeServerCategoryParam);
+      } else {
+        apiParams.set('category_slug', activeServerCategoryParam);
+      }
+    }
+    const qs = apiParams.toString();
+    const productsEndpoint = qs ? `/api/products/published/?${qs}` : '/api/products/published/';
 
     Promise.all([
       apiRequest(productsEndpoint),
@@ -122,7 +142,7 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
     return () => {
       isMounted = false;
     };
-  }, [searchQuery]);
+  }, [searchQuery, activeServerCategoryParam]);
 
   // Update query params helper
   const updateQueryParams = useCallback((updates) => {
@@ -137,36 +157,71 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
     setSearchParams(newParams);
   }, [searchParams, setSearchParams]);
 
-  // Top-level Category Node
-  const topCategoryNode = useMemo(() => {
-    if (!activeCategorySlug || activeCategorySlug === 'all' || activeCategorySlug === 'for-you') return null;
-    return findCategoryNode(categoriesTree, activeCategorySlug);
-  }, [categoriesTree, activeCategorySlug]);
-
-  // Available Subcategories under selected top category
-  const availableSubcategories = useMemo(() => {
-    return topCategoryNode?.children || [];
-  }, [topCategoryNode]);
-
-  // Target Filter Node (Subcategory if selected, else Top Category)
-  const targetFilterNode = useMemo(() => {
-    if (activeSubcategorySlug !== 'all') {
-      const subMatch = findCategoryNode(availableSubcategories, activeSubcategorySlug);
-      if (subMatch) return subMatch;
+  // Resolve full ancestor trail at any depth (supports /category/<slug>, ?cat=, and legacy ?sub=)
+  const categoryTrail = useMemo(() => {
+    if (!activeCategorySlug || activeCategorySlug === 'all' || activeCategorySlug === 'for-you') return [];
+    const lookupKey = /^\d+$/.test(activeCategorySlug) ? { id: activeCategorySlug } : { slug: activeCategorySlug };
+    const baseTrail = findCategoryTrail(categoriesTree, lookupKey);
+    if (baseTrail.length === 0) return [];
+    if (activeSubcategorySlug && activeSubcategorySlug !== 'all') {
+      const lastNode = baseTrail[baseTrail.length - 1];
+      const subLookup = /^\d+$/.test(activeSubcategorySlug) ? { id: activeSubcategorySlug } : { slug: activeSubcategorySlug };
+      const subTrail = findCategoryTrail(lastNode?.children || [], subLookup);
+      if (subTrail.length > 0) {
+        return [...baseTrail, ...subTrail];
+      }
     }
-    return topCategoryNode;
-  }, [availableSubcategories, activeSubcategorySlug, topCategoryNode]);
+    return baseTrail;
+  }, [categoriesTree, activeCategorySlug, activeSubcategorySlug]);
 
-  // Filter products by Category + Subcategory Tree
+  // Target Filter Node (deepest resolved node in trail)
+  const targetFilterNode = useMemo(() => {
+    return categoryTrail.length > 0 ? categoryTrail[categoryTrail.length - 1] : null;
+  }, [categoryTrail]);
+
+  // Dynamic level dropdown descriptors (level 0 roots + one level below each selected ancestor that has children)
+  const categorySelectLevels = useMemo(() => {
+    if (!Array.isArray(categoriesTree) || categoriesTree.length === 0) return [];
+    const levels = [
+      {
+        depth: 0,
+        id: 'top-category-select',
+        label: 'Category:',
+        placeholder: 'All Top-Level Categories',
+        resetValue: 'all',
+        options: categoriesTree,
+        selectedValue: categoryTrail[0] ? (categoryTrail[0].slug || String(categoryTrail[0].id)) : 'all',
+      },
+    ];
+    for (let i = 0; i < categoryTrail.length; i += 1) {
+      const parentNode = categoryTrail[i];
+      if (!Array.isArray(parentNode?.children) || parentNode.children.length === 0) {
+        break;
+      }
+      const nextSelected = categoryTrail[i + 1];
+      const parentKey = parentNode.slug || String(parentNode.id);
+      levels.push({
+        depth: i + 1,
+        id: i === 0 ? 'sub-category-select' : `sub-category-select-${i + 1}`,
+        label: i === 0 ? 'Subcategory:' : `Level ${i + 2}:`,
+        placeholder: `All in ${parentNode.name}`,
+        resetValue: parentKey,
+        options: parentNode.children,
+        selectedValue: nextSelected ? (nextSelected.slug || String(nextSelected.id)) : parentKey,
+      });
+    }
+    return levels;
+  }, [categoriesTree, categoryTrail]);
+
+  // Filter products strictly by descendant category IDs (no name or synthesized slug matching)
   const categoryFilteredProducts = useMemo(() => {
-    if (!targetFilterNode) return products;
-    const keys = getDescendantCategoryKeys(targetFilterNode);
-    return products.filter((p) => 
-      keys.ids.has(String(p.categoryId)) ||
-      keys.slugs.has(p.categorySlug) ||
-      keys.names.has(p.category.toLowerCase())
-    );
-  }, [products, targetFilterNode]);
+    if (!activeServerCategoryParam) return products;
+    if (!targetFilterNode) {
+      return categoriesTree.length > 0 ? [] : products;
+    }
+    const allowedIds = new Set(getDescendantCategoryIds(targetFilterNode).map(String));
+    return products.filter((p) => p.categoryId != null && allowedIds.has(String(p.categoryId)));
+  }, [products, targetFilterNode, activeServerCategoryParam, categoriesTree.length]);
 
   // Apply Secondary Sub-Filters (Chips)
   const secondaryFilteredProducts = useMemo(() => {
@@ -207,26 +262,37 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
   }, [sortedProducts, validPage, pageSize]);
 
   // Event Handlers
-  const handleTopCategoryChange = (e) => {
-    const slug = e.target.value;
-    if (slug === 'all') {
+  const handleCategoryLevelChange = (value) => {
+    if (!value || value === 'all') {
       if (searchQuery) {
-        updateQueryParams({ cat: null, sub: null, page: 1 });
+        if (categorySlug) {
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete('cat');
+          nextParams.delete('sub');
+          nextParams.delete('page');
+          const qs = nextParams.toString();
+          navigate(qs ? `/products?${qs}` : '/products');
+        } else {
+          updateQueryParams({ cat: null, sub: null, page: 1 });
+        }
       } else {
         navigate('/products');
       }
-    } else {
-      if (searchQuery) {
-        updateQueryParams({ cat: slug, sub: null, page: 1 });
-      } else {
-        navigate(`/category/${slug}`);
-      }
+      return;
     }
-  };
-
-  const handleSubcategoryChange = (e) => {
-    const subSlug = e.target.value;
-    updateQueryParams({ sub: subSlug, page: 1 });
+    if (searchQuery) {
+      if (categorySlug) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('cat', value);
+        nextParams.delete('sub');
+        nextParams.delete('page');
+        navigate(`/products?${nextParams.toString()}`);
+      } else {
+        updateQueryParams({ cat: value, sub: null, page: 1 });
+      }
+    } else {
+      navigate(`/category/${value}`);
+    }
   };
 
   const handleSubFilterClick = (filterId, label) => {
@@ -289,20 +355,25 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
           <Link to="/" className="hover:text-[#FA661C] transition-colors font-medium">Home</Link>
           <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
           <Link to="/products" className="hover:text-[#FA661C] transition-colors font-medium">Products</Link>
-          {topCategoryNode && (
-            <>
-              <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
-              <Link to={`/category/${topCategoryNode.slug}`} className="hover:text-[#FA661C] transition-colors font-semibold text-[#1A2420]">
-                {topCategoryNode.name}
-              </Link>
-            </>
-          )}
-          {targetFilterNode && targetFilterNode !== topCategoryNode && (
-            <>
-              <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
-              <span className="font-bold text-[#FA661C]">{targetFilterNode.name}</span>
-            </>
-          )}
+          {categoryTrail.map((node, index) => {
+            const isLast = index === categoryTrail.length - 1;
+            const nodeSlug = node.slug || String(node.id);
+            return (
+              <React.Fragment key={node.id ?? nodeSlug}>
+                <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
+                {isLast ? (
+                  <span className="font-bold text-[#FA661C] whitespace-nowrap">{node.name}</span>
+                ) : (
+                  <Link
+                    to={`/category/${nodeSlug}`}
+                    className="hover:text-[#FA661C] transition-colors font-semibold text-[#1A2420] whitespace-nowrap"
+                  >
+                    {node.name}
+                  </Link>
+                )}
+              </React.Fragment>
+            );
+          })}
         </nav>
 
         {/* Page Title & Count Header Banner */}
@@ -369,49 +440,32 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
         <div className="bg-[#FFF8F2] border border-[#EAE3DC] p-3 sm:p-4 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-3 shadow-2xs">
           
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            {/* Top-Level Category Dropdown */}
-            <div className="flex items-center space-x-2 shrink-0">
-              <label htmlFor="top-category-select" className="text-xs font-extrabold text-[#FA661C] whitespace-nowrap flex items-center space-x-1">
-                <Filter className="w-3.5 h-3.5 text-[#FF811A]" />
-                <span>Category:</span>
-              </label>
-              <select
-                id="top-category-select"
-                value={topCategoryNode?.slug || activeCategorySlug}
-                onChange={handleTopCategoryChange}
-                className="bg-white text-[#1A2420] text-xs font-bold py-2 px-3 rounded-xl border border-[#EAE3DC] focus:outline-none focus:ring-2 focus:ring-[#FA661C] cursor-pointer shadow-2xs"
-              >
-                <option value="all">All Top-Level Categories</option>
-                {categoriesTree.map((cat) => (
-                  <option key={cat.id} value={cat.slug || String(cat.id)}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Subcategory Dropdown (Populates when parent category selected) */}
-            {availableSubcategories.length > 0 && (
-              <div className="flex items-center space-x-2 shrink-0">
-                <label htmlFor="sub-category-select" className="text-xs font-extrabold text-[#FA661C] whitespace-nowrap flex items-center space-x-1">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF811A]" />
-                  <span>Subcategory:</span>
+            {categorySelectLevels.map((lvl) => (
+              <div key={lvl.id} className="flex items-center space-x-2 shrink-0">
+                <label htmlFor={lvl.id} className="text-xs font-extrabold text-[#FA661C] whitespace-nowrap flex items-center space-x-1">
+                  {lvl.depth === 0 ? (
+                    <Filter className="w-3.5 h-3.5 text-[#FF811A]" />
+                  ) : (
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF811A]" />
+                  )}
+                  <span>{lvl.label}</span>
                 </label>
                 <select
-                  id="sub-category-select"
-                  value={activeSubcategorySlug}
-                  onChange={handleSubcategoryChange}
+                  id={lvl.id}
+                  data-testid={`category-level-select-${lvl.depth}`}
+                  value={lvl.selectedValue}
+                  onChange={(e) => handleCategoryLevelChange(e.target.value)}
                   className="bg-white text-[#1A2420] text-xs font-bold py-2 px-3 rounded-xl border border-[#EAE3DC] focus:outline-none focus:ring-2 focus:ring-[#FA661C] cursor-pointer shadow-2xs"
                 >
-                  <option value="all">All Subcategories in {topCategoryNode?.name}</option>
-                  {availableSubcategories.map((sub) => (
-                    <option key={sub.id} value={sub.slug || String(sub.id)}>
-                      {sub.name}
+                  <option value={lvl.resetValue}>{lvl.placeholder}</option>
+                  {lvl.options.map((opt) => (
+                    <option key={opt.id} value={opt.slug || String(opt.id)}>
+                      {opt.name}
                     </option>
                   ))}
                 </select>
               </div>
-            )}
+            ))}
           </div>
 
           {/* Sort Control Dropdown */}

@@ -13,6 +13,7 @@ import {
   Loader2 
 } from 'lucide-react';
 import { generateCartesianVariants } from '../utils/variantGenerator';
+import { findFirstLeafCategory } from '../utils/categoryUtils';
 import { useToast } from '../context/ToastContext';
 import { apiRequest } from '../utils/api';
 
@@ -115,6 +116,7 @@ export default function SellerAddProductPage() {
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [savedProductId, setSavedProductId] = useState(editProductId ? Number(editProductId) : null);
   const [backendSubmissionError, setBackendSubmissionError] = useState(null);
+  const [editVariantsReady, setEditVariantsReady] = useState(!isEditMode);
 
   // Sync savedProductId immediately if editProductId exists
   useEffect(() => {
@@ -135,6 +137,7 @@ export default function SellerAddProductPage() {
     if (!editProductId) return;
 
     let isMounted = true;
+    setEditVariantsReady(false);
     async function loadProductDetail() {
       setIsLoadingEditData(true);
       try {
@@ -153,7 +156,8 @@ export default function SellerAddProductPage() {
         if (product.category) {
           setSelectedCategory({
             id: product.category,
-            name: product.category_name || `Category #${product.category}`
+            name: product.category_name || `Category #${product.category}`,
+            category_path: Array.isArray(product.category_path) ? product.category_path : null,
           });
         }
 
@@ -162,7 +166,12 @@ export default function SellerAddProductPage() {
         if (Array.isArray(product.attribute_values)) {
           product.attribute_values.forEach(av => {
             const attrId = av.category_attribute || av.category_attribute_id;
-            const val = av.value !== null && av.value !== undefined ? av.value : (av.raw_value || av.value_name || av.selected_value);
+            const val =
+              av.value_name ??
+              av.selected_value ??
+              (av.raw_value !== undefined && av.raw_value !== null && av.raw_value !== ''
+                ? av.raw_value
+                : av.value);
             if (attrId && val !== undefined && val !== null) {
               attrMap[attrId] = val;
             }
@@ -173,21 +182,55 @@ export default function SellerAddProductPage() {
           });
         }
         setAttributeValues(attrMap);
-        if (foundBrand) setBrand(foundBrand);
+
+        if (product.official_brand !== null && product.official_brand !== undefined && product.official_brand !== '') {
+          setSelectedOfficialBrandId(String(product.official_brand));
+          const resolvedOfficialName =
+            product.official_brand_name ||
+            officialBrands.find(b => String(b.id) === String(product.official_brand))?.name ||
+            foundBrand ||
+            '';
+          if (resolvedOfficialName) {
+            setBrand(resolvedOfficialName);
+          }
+        } else {
+          setSelectedOfficialBrandId('');
+          if (foundBrand) setBrand(foundBrand);
+        }
+
+        const existingAuthUrl = product.brand_authorization_access_url || product.brand_authorization?.document || '';
+        if (product.brand_authorization || existingAuthUrl) {
+          const rawName =
+            product.brand_authorization?.file_name ||
+            product.brand_authorization?.name ||
+            (existingAuthUrl ? existingAuthUrl.split('?')[0].split('/').filter(Boolean).pop() : '') ||
+            'brand_authorization_doc';
+          setBrandAuthDocument({
+            ...(typeof product.brand_authorization === 'object' && product.brand_authorization !== null
+              ? product.brand_authorization
+              : {}),
+            file_name: rawName,
+            name: rawName,
+            url: existingAuthUrl || null,
+            isExisting: true,
+            isPendingUpload: false,
+          });
+        }
 
         if (Array.isArray(product.variants) && product.variants.length > 0) {
           const firstVariant = product.variants[0];
           setSellingPrice(firstVariant.price ? String(firstVariant.price) : '');
-          setMrp(firstVariant.price ? String(firstVariant.price) : '');
+          setMrp(firstVariant.mrp !== null && firstVariant.mrp !== undefined ? String(firstVariant.mrp) : '');
           setStockQuantity(firstVariant.stock_quantity !== undefined ? String(firstVariant.stock_quantity) : '');
           setBaseSku(firstVariant.sku_code || '');
 
-          const formattedVariants = product.variants.map((v, idx) => ({
+          const formattedVariants = product.variants.map((v) => ({
             id: v.id,
             comboId: Object.values(v.attributes || {}).join('__') || `VAR-${v.id}`,
             sku: v.sku_code,
             combinationLabel: Object.entries(v.attributes || {}).map(([k, val]) => `${k}: ${val}`).join(' / ') || 'Base Variant',
             combinationMap: v.attributes || {},
+            mrp: v.mrp !== null && v.mrp !== undefined ? v.mrp : '',
             price: v.price,
             stock: v.stock_quantity,
             isActive: v.is_active,
@@ -218,7 +261,7 @@ export default function SellerAddProductPage() {
         if (Array.isArray(tree) && tree.length > 0) {
           setCategoriesTree(tree);
           if (!isEditMode) {
-            const firstCat = tree[0].children?.length > 0 ? tree[0].children[0] : tree[0];
+            const firstCat = findFirstLeafCategory(tree) || tree[0];
             setSelectedCategory(firstCat);
           }
         } else {
@@ -261,8 +304,73 @@ export default function SellerAddProductPage() {
     }
   }, [selectedCategory]);
 
+  // Resolve official brand name from brands list in edit mode if official_brand_name was not provided
+  useEffect(() => {
+    if (!isEditMode || !selectedOfficialBrandId || officialBrands.length === 0) return;
+    if (brand && brand.trim()) return;
+    const found = officialBrands.find(b => String(b.id) === String(selectedOfficialBrandId));
+    if (found?.name) {
+      setBrand(found.name);
+    }
+  }, [isEditMode, selectedOfficialBrandId, officialBrands, brand]);
+
+  // Seed variation attribute selections from loaded variants once categoryAttributes load in edit mode
+  useEffect(() => {
+    if (!isEditMode || !editLoaded || editVariantsReady) return;
+    if (!Array.isArray(categoryAttributes) || categoryAttributes.length === 0) return;
+
+    const variationAttrs = categoryAttributes.filter(
+      a => a.is_variation_capable ?? a.variationCapable
+    );
+    if (variationAttrs.length === 0 || !Array.isArray(variants) || variants.length === 0) {
+      setEditVariantsReady(true);
+      return;
+    }
+
+    const seededAttrs = {};
+    variationAttrs.forEach(attr => {
+      const attrName = (attr.attribute_name || attr.name || '').toLowerCase();
+      const selectedSet = new Set();
+      variants.forEach(v => {
+        const snap = v.combinationMap || {};
+        const matchedKey = Object.keys(snap).find(k => k.toLowerCase() === attrName);
+        if (matchedKey && snap[matchedKey] !== undefined && snap[matchedKey] !== null && snap[matchedKey] !== '') {
+          selectedSet.add(String(snap[matchedKey]));
+        }
+      });
+      if (selectedSet.size > 0) {
+        seededAttrs[attr.id] = Array.from(selectedSet);
+      }
+    });
+
+    if (Object.keys(seededAttrs).length > 0) {
+      setVariants(prev =>
+        prev.map(v => {
+          const snap = v.combinationMap || {};
+          const orderedValues = variationAttrs
+            .filter(attr => seededAttrs[attr.id]?.length > 0)
+            .map(attr => {
+              const attrName = (attr.attribute_name || attr.name || '').toLowerCase();
+              const matchedKey = Object.keys(snap).find(k => k.toLowerCase() === attrName);
+              return matchedKey ? String(snap[matchedKey]) : '';
+            })
+            .filter(Boolean);
+          return orderedValues.length > 0
+            ? { ...v, comboId: orderedValues.join('__') }
+            : v;
+        })
+      );
+      setAttributeValues(prev => ({ ...prev, ...seededAttrs }));
+    }
+    setEditVariantsReady(true);
+  }, [isEditMode, editLoaded, editVariantsReady, categoryAttributes, variants]);
+
   // Compute Real Cartesian Variants whenever multi-selected variation attributes or pricing changes
   useEffect(() => {
+    if (isEditMode && !editVariantsReady) {
+      return;
+    }
+
     const baseData = {
       title,
       brand,
@@ -283,7 +391,7 @@ export default function SellerAddProductPage() {
     );
 
     setVariants(computed);
-  }, [attributeValues, selectedCategory, categoryAttributes, title, brand, mrp, sellingPrice, stockQuantity, baseSku, images]);
+  }, [attributeValues, selectedCategory, categoryAttributes, title, brand, mrp, sellingPrice, stockQuantity, baseSku, images, isEditMode, editVariantsReady]);
 
   // Handle Category Switching
   const handleSelectCategory = (newCat) => {

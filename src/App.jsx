@@ -295,6 +295,26 @@ function MarketplaceRouter() {
           } 
         />
         <Route 
+          path="/seller/products/bulk-upload" 
+          element={
+            <ProtectedRoute allowedRoles={getAllowedRolesForRoute('/seller/dashboard')}>
+              <PageTransitionWrapper>
+                <SellerDashboardPage />
+              </PageTransitionWrapper>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/seller/products/bulk-upload/:jobId" 
+          element={
+            <ProtectedRoute allowedRoles={getAllowedRolesForRoute('/seller/dashboard')}>
+              <PageTransitionWrapper>
+                <SellerDashboardPage />
+              </PageTransitionWrapper>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
           path="/seller/products/:id/edit" 
           element={
             <ProtectedRoute allowedRoles={getAllowedRolesForRoute('/seller/dashboard')}>

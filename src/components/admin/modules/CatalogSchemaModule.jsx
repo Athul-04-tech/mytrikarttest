@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Boxes,
   Plus,
@@ -21,6 +21,10 @@ import {
   Ban
 } from 'lucide-react';
 import { apiRequest } from '../../../utils/api';
+import {
+  buildAdminCategoryFullPath,
+  getAdminCategoryDescendantIds,
+} from '../../../utils/categoryUtils';
 import { useToast } from '../../../context/ToastContext';
 import GovernanceQueueModule, { AttributeRequestCards, getCategoryFullPath } from './GovernanceQueueModule';
 
@@ -56,6 +60,7 @@ export default function CatalogSchemaModule() {
 
   // Search & Filter
   const [categorySearch, setCategorySearch] = useState('');
+  const [parentCategorySearch, setParentCategorySearch] = useState('');
 
   // Conflict / Server Error banner state
   const [actionError, setActionError] = useState(null);
@@ -433,10 +438,56 @@ export default function CatalogSchemaModule() {
     }
   };
 
-  const filteredCategories = categories.filter(c =>
-    c.name.toLowerCase().includes(categorySearch.toLowerCase()) ||
-    c.slug.toLowerCase().includes(categorySearch.toLowerCase())
-  );
+  const categoryFullPathById = useMemo(() => {
+    const map = new Map();
+    categories.forEach((cat) => {
+      map.set(String(cat.id), buildAdminCategoryFullPath(cat, categories));
+    });
+    return map;
+  }, [categories]);
+
+  const filteredCategories = useMemo(() => {
+    const query = categorySearch.trim().toLowerCase();
+    return categories
+      .filter((c) => {
+        if (!query) return true;
+        const fullPath = categoryFullPathById.get(String(c.id)) || c.name || '';
+        return (
+          (c.name || '').toLowerCase().includes(query) ||
+          (c.slug || '').toLowerCase().includes(query) ||
+          fullPath.toLowerCase().includes(query)
+        );
+      })
+      .sort((a, b) => {
+        const pathA = categoryFullPathById.get(String(a.id)) || a.name || '';
+        const pathB = categoryFullPathById.get(String(b.id)) || b.name || '';
+        return pathA.localeCompare(pathB);
+      });
+  }, [categories, categorySearch, categoryFullPathById]);
+
+  const parentPickerOptions = useMemo(() => {
+    const excludedIds =
+      categoryModalMode === 'edit' && catFormData.id != null
+        ? getAdminCategoryDescendantIds(catFormData.id, categories)
+        : new Set();
+    const query = parentCategorySearch.trim().toLowerCase();
+
+    return categories
+      .filter((c) => !excludedIds.has(String(c.id)))
+      .map((c) => ({
+        ...c,
+        fullPath: categoryFullPathById.get(String(c.id)) || c.name || '',
+      }))
+      .filter((c) => {
+        if (!query) return true;
+        if (catFormData.parent !== '' && String(c.id) === String(catFormData.parent)) return true;
+        return (
+          c.fullPath.toLowerCase().includes(query) ||
+          (c.slug || '').toLowerCase().includes(query)
+        );
+      })
+      .sort((a, b) => a.fullPath.localeCompare(b.fullPath));
+  }, [categories, categoryModalMode, catFormData.id, catFormData.parent, parentCategorySearch, categoryFullPathById]);
 
   return (
     <div className="space-y-6">
@@ -463,6 +514,7 @@ export default function CatalogSchemaModule() {
               type="button"
               onClick={() => {
                 setCatFormData({ id: null, name: '', slug: '', parent: '', is_active: true, always_requires_review: false });
+                setParentCategorySearch('');
                 setCategoryModalMode('create');
                 setCategoryModalOpen(true);
               }}
@@ -601,7 +653,8 @@ export default function CatalogSchemaModule() {
                 <div className="space-y-1.5 max-h-[500px] overflow-y-auto pr-1">
                   {filteredCategories.map((cat) => {
                     const isSelected = selectedCategory?.id === cat.id;
-                    const parentCat = cat.parent ? categories.find(c => c.id === cat.parent) : null;
+                    const fullPath = categoryFullPathById.get(String(cat.id)) || cat.name;
+                    const hasAncestors = fullPath && fullPath !== cat.name;
 
                     return (
                       <div
@@ -614,7 +667,7 @@ export default function CatalogSchemaModule() {
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center space-x-1.5">
+                          <div className="flex items-center flex-wrap gap-1.5">
                             <span className={`font-bold text-xs truncate ${isSelected ? 'text-[#FA661C]' : 'text-[#1A2420]'}`}>
                               {cat.name}
                             </span>
@@ -623,14 +676,19 @@ export default function CatalogSchemaModule() {
                                 Inactive
                               </span>
                             )}
-                          </div>
-                          <div className="flex items-center space-x-2 mt-0.5 text-[10px] text-[#6B6058]">
-                            <span className="font-mono">slug: {cat.slug}</span>
-                            {parentCat && (
-                              <span className="bg-[#FFF8F2] px-1.5 py-0.5 rounded text-[#FA661C] font-semibold">
-                                parent: {parentCat.name}
+                            {cat.has_children && (
+                              <span className="bg-[#FFF8F2] text-[#FA661C] border border-[#EAE3DC] text-[9px] px-1.5 py-0.5 rounded font-bold">
+                                Has sub-categories
                               </span>
                             )}
+                          </div>
+                          {hasAncestors && (
+                            <div className="text-[10px] text-[#FA661C] font-semibold mt-0.5 break-words">
+                              {fullPath}
+                            </div>
+                          )}
+                          <div className="flex items-center space-x-2 mt-0.5 text-[10px] text-[#6B6058]">
+                            <span className="font-mono">slug: {cat.slug}</span>
                           </div>
                         </div>
 
@@ -647,6 +705,7 @@ export default function CatalogSchemaModule() {
                                 is_active: cat.is_active,
                                 always_requires_review: cat.always_requires_review,
                               });
+                              setParentCategorySearch('');
                               setCategoryModalMode('edit');
                               setCategoryModalOpen(true);
                             }}
@@ -688,8 +747,8 @@ export default function CatalogSchemaModule() {
                     </h3>
                   </div>
                   {selectedCategory && (
-                    <span className="text-[10px] text-[#6B6058] font-bold block truncate max-w-xs mt-0.5">
-                      Category: {selectedCategory.name}
+                    <span className="text-[10px] text-[#6B6058] font-bold block break-words max-w-xs mt-0.5">
+                      Category: {categoryFullPathById.get(String(selectedCategory.id)) || selectedCategory.name}
                     </span>
                   )}
                 </div>
@@ -1113,16 +1172,26 @@ export default function CatalogSchemaModule() {
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="font-bold text-[#1A2420] block">Parent Category (Optional)</label>
+              <div className="space-y-1.5">
+                <label htmlFor="admin-cat-parent-select" className="font-bold text-[#1A2420] block">Parent Category (Optional)</label>
+                <input
+                  type="search"
+                  aria-label="Search parent category"
+                  value={parentCategorySearch}
+                  onChange={(e) => setParentCategorySearch(e.target.value)}
+                  placeholder="Search parent category path..."
+                  className="w-full bg-white border border-[#EAE3DC] rounded-xl p-2 text-xs text-[#1A2420] focus:outline-none focus:ring-2 focus:ring-[#FA661C]"
+                />
                 <select
+                  id="admin-cat-parent-select"
+                  aria-label="Parent Category"
                   value={catFormData.parent}
                   onChange={(e) => setCatFormData(prev => ({ ...prev, parent: e.target.value }))}
                   className="w-full bg-[#FFF8F2] border border-[#EAE3DC] rounded-xl p-2.5 text-xs text-[#1A2420] focus:outline-none focus:ring-2 focus:ring-[#FA661C]"
                 >
                   <option value="">-- None (Root Category) --</option>
-                  {categories.filter(c => c.id !== catFormData.id).map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                  {parentPickerOptions.map(c => (
+                    <option key={c.id} value={c.id}>{c.fullPath}</option>
                   ))}
                 </select>
               </div>

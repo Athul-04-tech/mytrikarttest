@@ -133,4 +133,51 @@ describe('Customer ProductDetailPage Wiring & UI States', () => {
     expect(screen.getByText(/No Product matches the given query/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Browse All Marketplace Products/i })).toBeInTheDocument();
   });
+
+  it('4. renders full linked category_path breadcrumbs and falls back to category_name when absent', async () => {
+    const productWithPath = {
+      ...mockProductDetail,
+      category: 40,
+      category_name: 'Casual Shirts',
+      category_slug: 'mens-casual-shirts',
+      category_path: [
+        { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+        { id: 20, name: "Men's Clothing", slug: 'mens-clothing' },
+        { id: 30, name: 'Shirts', slug: 'mens-shirts' },
+        { id: 40, name: 'Casual Shirts', slug: 'mens-casual-shirts' },
+      ],
+    };
+
+    vi.mocked(apiModule.apiRequest).mockImplementation(async (endpoint) => {
+      if (endpoint === '/api/products/published/12/') return productWithPath;
+      if (endpoint === '/api/customers/wishlist/') return [];
+      if (endpoint === '/api/customers/cart/count/' || endpoint === '/api/customers/wishlist/count/') return { count: 0 };
+      if (endpoint === '/api/accounts/me/') return { id: 1, role: 'customer', email: 'test@example.com' };
+      return [];
+    });
+
+    const r1 = renderComponent('12');
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: "Men's Fashion" })).toHaveAttribute('href', '/category/mens-fashion');
+    });
+    expect(screen.getByRole('link', { name: "Men's Clothing" })).toHaveAttribute('href', '/category/mens-clothing');
+    expect(screen.getByRole('link', { name: 'Shirts' })).toHaveAttribute('href', '/category/mens-shirts');
+    expect(screen.getByRole('link', { name: 'Casual Shirts' })).toHaveAttribute('href', '/category/mens-casual-shirts');
+    expect(screen.getByText("Men's Fashion › Men's Clothing › Shirts › Casual Shirts")).toBeInTheDocument();
+    r1.unmount();
+
+    // Fallback when category_path is absent
+    vi.mocked(apiModule.apiRequest).mockImplementation(async (endpoint) => {
+      if (endpoint === '/api/products/published/12/') return mockProductDetail;
+      if (endpoint === '/api/customers/wishlist/') return [];
+      if (endpoint === '/api/customers/cart/count/' || endpoint === '/api/customers/wishlist/count/') return { count: 0 };
+      if (endpoint === '/api/accounts/me/') return { id: 1, role: 'customer', email: 'test@example.com' };
+      return [];
+    });
+
+    renderComponent('12');
+    await waitFor(() => {
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Laptops');
+    });
+  });
 });

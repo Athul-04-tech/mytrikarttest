@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import ProductReviewsSection from '../components/profile/ProductReviewsSection';
 import SponsoredAdSlot from '../components/advertising/SponsoredAdSlot';
+import { formatCategoryPath } from '../utils/categoryUtils';
 
 export default function ProductDetailPage({ isLoggedIn, currentUser, onLogout }) {
   const { id } = useParams();
@@ -255,12 +256,37 @@ export default function ProductDetailPage({ isLoggedIn, currentUser, onLogout })
               <Link to="/" className="hover:text-[#FA661C] transition-colors font-medium">Home</Link>
               <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
               <Link to="/products" className="hover:text-[#FA661C] transition-colors font-medium">Products</Link>
-              {product.category_name && (
+              {Array.isArray(product.category_path) && product.category_path.length > 0 ? (
+                product.category_path.map((catNode, idx) => (
+                  <React.Fragment key={catNode.id ?? catNode.slug ?? idx}>
+                    <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
+                    {catNode.slug ? (
+                      <Link
+                        to={`/category/${catNode.slug}`}
+                        className="font-medium text-[#6B6058] hover:text-[#FA661C] transition-colors whitespace-nowrap"
+                      >
+                        {catNode.name}
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-[#6B6058] whitespace-nowrap">{catNode.name}</span>
+                    )}
+                  </React.Fragment>
+                ))
+              ) : product.category_name ? (
                 <>
                   <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
-                  <span className="font-medium text-[#6B6058]">{product.category_name}</span>
+                  {product.category_slug ? (
+                    <Link
+                      to={`/category/${product.category_slug}`}
+                      className="font-medium text-[#6B6058] hover:text-[#FA661C] transition-colors whitespace-nowrap"
+                    >
+                      {product.category_name}
+                    </Link>
+                  ) : (
+                    <span className="font-medium text-[#6B6058]">{product.category_name}</span>
+                  )}
                 </>
-              )}
+              ) : null}
               <ChevronRight className="w-3 h-3 text-[#6B6058]/60 shrink-0" />
               <span className="font-bold text-[#FA661C] truncate max-w-[200px]">{product.name}</span>
             </nav>
@@ -346,7 +372,7 @@ export default function ProductDetailPage({ isLoggedIn, currentUser, onLogout })
                 {/* Category & Verified Badge */}
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#FA661C] bg-[#FFF3EC] px-3 py-1 rounded-full border border-[#FA661C]/20">
-                    {product.category_name || 'General Catalog'}
+                    {formatCategoryPath(product.category_path, product.category_name || 'General Catalog')}
                   </span>
                   <div className="flex items-center space-x-1 text-xs text-[#FA661C] font-semibold">
                     <Sparkles className="w-3.5 h-3.5 fill-current text-[#FF811A]" />

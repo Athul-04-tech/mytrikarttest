@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Trash2, AlertCircle, Loader2, Search, Filter } from 'lucide-react';
+import { Trash2, AlertCircle, Loader2, Search, Filter, Upload } from 'lucide-react';
 import { apiRequest } from '../../../utils/api';
 import { useToast } from '../../../context/ToastContext';
-import { getDescendantCategoryIds } from '../../../utils/categoryUtils';
+import { findCategoryTrail, getDescendantCategoryIds } from '../../../utils/categoryUtils';
 
 export default function SellerProductsView({ onNavigateToAddProduct }) {
   const toast = useToast();
@@ -15,13 +15,29 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
 
   // Categories Tree State
   const [categoriesTree, setCategoriesTree] = useState([]);
-  const [selectedTopCategory, setSelectedTopCategory] = useState('all');
-  const [selectedSubCategory, setSelectedSubCategory] = useState('all');
+  const [selectedCategoryId, setSelectedCategoryId] = useState('all');
 
   // Delete Modal State
   const [productToDelete, setProductToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+
+  // Bulk Upload Availability (hidden quietly when bulk routes return 404 or 403)
+  const [bulkUploadAvailable, setBulkUploadAvailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function probeBulkUpload() {
+      try {
+        const data = await apiRequest('/api/products/vendor/bulk-imports/?page=1');
+        if (active) setBulkUploadAvailable(Boolean(data && Array.isArray(data.jobs)));
+      } catch {
+        if (active) setBulkUploadAvailable(false);
+      }
+    }
+    probeBulkUpload();
+    return () => { active = false; };
+  }, []);
 
   // Fetch Products & Category Tree on Mount
   useEffect(() => {
@@ -54,47 +70,54 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
     return () => { active = false; };
   }, []);
 
-  // Compute available subcategories based on selected top category
-  const activeTopNode = useMemo(() => {
-    if (selectedTopCategory === 'all') return null;
-    return categoriesTree.find(c => String(c.id) === String(selectedTopCategory)) || null;
-  }, [categoriesTree, selectedTopCategory]);
+  // Resolve full ancestor trail at any depth from selectedCategoryId
+  const categoryTrail = useMemo(() => {
+    if (!selectedCategoryId || selectedCategoryId === 'all') return [];
+    return findCategoryTrail(categoriesTree, { id: selectedCategoryId });
+  }, [categoriesTree, selectedCategoryId]);
 
-  const availableSubcategories = useMemo(() => {
-    return activeTopNode?.children || [];
-  }, [activeTopNode]);
+  const targetCategoryNode = useMemo(() => {
+    return categoryTrail.length > 0 ? categoryTrail[categoryTrail.length - 1] : null;
+  }, [categoryTrail]);
 
-  // Compute allowed category IDs based on top/sub category selection
+  // Dynamic level dropdown descriptors (level 0 roots + one level below each selected ancestor that has children)
+  const categorySelectLevels = useMemo(() => {
+    const levels = [
+      {
+        depth: 0,
+        id: 'seller-category-level-0',
+        ariaLabel: 'Top level category filter',
+        placeholder: 'All Top-Level Categories',
+        resetValue: 'all',
+        options: categoriesTree,
+        selectedValue: categoryTrail[0] ? String(categoryTrail[0].id) : 'all',
+      },
+    ];
+    for (let i = 0; i < categoryTrail.length; i += 1) {
+      const parentNode = categoryTrail[i];
+      if (!Array.isArray(parentNode?.children) || parentNode.children.length === 0) {
+        break;
+      }
+      const nextSelected = categoryTrail[i + 1];
+      const parentKey = String(parentNode.id);
+      levels.push({
+        depth: i + 1,
+        id: `seller-category-level-${i + 1}`,
+        ariaLabel: i === 0 ? 'Subcategory filter' : `Level ${i + 2} category filter`,
+        placeholder: i === 0 ? 'All Subcategories' : `All in ${parentNode.name}`,
+        resetValue: parentKey,
+        options: parentNode.children,
+        selectedValue: nextSelected ? String(nextSelected.id) : parentKey,
+      });
+    }
+    return levels;
+  }, [categoriesTree, categoryTrail]);
+
+  // Compute allowed category IDs based on selected category subtree (ID-only)
   const allowedCategoryIds = useMemo(() => {
-    if (selectedSubCategory !== 'all' && activeTopNode?.children) {
-      // Find subcategory node in active top node
-      const findSubNode = (children, targetId) => {
-        for (const child of children) {
-          if (String(child.id) === String(targetId)) return child;
-          if (child.children?.length > 0) {
-            const match = findSubNode(child.children, targetId);
-            if (match) return match;
-          }
-        }
-        return null;
-      };
-      const subNode = findSubNode(activeTopNode.children, selectedSubCategory);
-      if (subNode) return getDescendantCategoryIds(subNode);
-    }
-
-    if (selectedTopCategory !== 'all' && activeTopNode) {
-      return getDescendantCategoryIds(activeTopNode);
-    }
-
-    return null;
-  }, [selectedTopCategory, selectedSubCategory, activeTopNode]);
-
-  // Handle Top Category Change
-  const handleTopCategoryChange = (e) => {
-    const val = e.target.value;
-    setSelectedTopCategory(val);
-    setSelectedSubCategory('all');
-  };
+    if (!targetCategoryNode) return null;
+    return new Set(getDescendantCategoryIds(targetCategoryNode).map(String));
+  }, [targetCategoryNode]);
 
   // Delete Action Handler
   const handleDeleteProduct = async () => {
@@ -128,7 +151,7 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
         ? variants.some(v => v.is_active && v.stock_quantity <= 3)
         : product.status === filter);
 
-      const matchesCategory = !allowedCategoryIds || allowedCategoryIds.includes(product.category);
+      const matchesCategory = !allowedCategoryIds || (product.category != null && allowedCategoryIds.has(String(product.category)));
 
       return matchesSearch && matchesStatus && matchesCategory;
     });
@@ -149,12 +172,24 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
             </p>
           )}
         </div>
-        <button 
-          onClick={onNavigateToAddProduct} 
-          className="bg-[#FA661C] hover:bg-[#E0530B] text-white rounded-xl px-4 py-2.5 font-extrabold text-xs cursor-pointer transition-all shadow-xs flex items-center justify-center space-x-2 w-full sm:w-auto shrink-0"
-        >
-          <span>+ Add New Product Listing</span>
-        </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
+          {bulkUploadAvailable && (
+            <Link
+              to="/seller/products/bulk-upload"
+              data-testid="seller-bulk-upload-btn"
+              className="bg-[#FFF3EC] hover:bg-[#FF811A]/20 text-[#FA661C] border border-[#FA661C]/30 rounded-xl px-4 py-2.5 font-extrabold text-xs transition-all flex items-center justify-center space-x-2 w-full sm:w-auto shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Bulk upload</span>
+            </Link>
+          )}
+          <button 
+            onClick={onNavigateToAddProduct} 
+            className="bg-[#FA661C] hover:bg-[#E0530B] text-white rounded-xl px-4 py-2.5 font-extrabold text-xs cursor-pointer transition-all shadow-xs flex items-center justify-center space-x-2 w-full sm:w-auto shrink-0"
+          >
+            <span>+ Add New Product Listing</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters Bar: Search + Status + Cascading Category & Subcategory */}
@@ -189,45 +224,26 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
           </select>
         </div>
 
-        {/* Top-Level Category Filter */}
-        <div className="lg:col-span-3">
-          <select
-            aria-label="Top level category filter"
-            value={selectedTopCategory}
-            onChange={handleTopCategoryChange}
-            className="w-full border border-[#EAE3DC] rounded-xl p-2 text-xs font-extrabold text-[#6B6058] bg-[#FFF8F2]/30 focus:outline-none focus:border-[#FA661C]"
-          >
-            <option value="all">All Top-Level Categories</option>
-            {categoriesTree.map(cat => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name} ({cat.children?.length || 0} subcats)
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Subcategory Filter (Cascading) */}
-        <div className="lg:col-span-3">
-          <select
-            aria-label="Subcategory filter"
-            value={selectedSubCategory}
-            onChange={e => setSelectedSubCategory(e.target.value)}
-            disabled={selectedTopCategory === 'all' || availableSubcategories.length === 0}
-            className="w-full border border-[#EAE3DC] rounded-xl p-2 text-xs font-extrabold text-[#6B6058] bg-[#FFF8F2]/30 focus:outline-none focus:border-[#FA661C] disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <option value="all">
-              {selectedTopCategory === 'all' 
-                ? 'Select Top Category First' 
-                : availableSubcategories.length === 0 
-                  ? 'No Subcategories' 
-                  : 'All Subcategories'}
-            </option>
-            {availableSubcategories.map(sub => (
-              <option key={sub.id} value={sub.id}>
-                {sub.name}
-              </option>
-            ))}
-          </select>
+        {/* Any-Depth Cascading Category Path Filter */}
+        <div className="lg:col-span-6 flex flex-wrap items-center gap-2">
+          {categorySelectLevels.map((lvl) => (
+            <select
+              key={lvl.id}
+              id={lvl.id}
+              aria-label={lvl.ariaLabel}
+              data-testid={`seller-category-level-select-${lvl.depth}`}
+              value={lvl.selectedValue}
+              onChange={(e) => setSelectedCategoryId(e.target.value)}
+              className="flex-1 min-w-[160px] border border-[#EAE3DC] rounded-xl p-2 text-xs font-extrabold text-[#6B6058] bg-[#FFF8F2]/30 focus:outline-none focus:border-[#FA661C]"
+            >
+              <option value={lvl.resetValue}>{lvl.placeholder}</option>
+              {lvl.options.map((cat) => (
+                <option key={cat.id} value={String(cat.id)}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          ))}
         </div>
 
       </div>

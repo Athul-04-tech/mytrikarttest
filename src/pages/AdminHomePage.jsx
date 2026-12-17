@@ -18,6 +18,8 @@ import RmaModule from '../components/admin/modules/RmaModule';
 import ReportsModule from '../components/admin/modules/ReportsModule';
 import ReportCenterModule from '../components/admin/modules/ReportCenterModule';
 import ProductReviewModule from '../components/admin/modules/ProductReviewModule';
+import AdminBulkImportsModule from '../components/admin/modules/AdminBulkImportsModule';
+import AdminCategoryImportModule from '../components/admin/modules/AdminCategoryImportModule';
 import GovernanceQueueModule from '../components/admin/modules/GovernanceQueueModule';
 import CmsModule from '../components/admin/modules/CmsModule';
 import UserManagementModule from '../components/admin/modules/UserManagementModule';
@@ -149,6 +151,10 @@ export default function AdminHomePage() {
     switch (activeSection) {
       case 'products':
         return <ProductReviewModule />;
+      case 'product-imports':
+        return <AdminBulkImportsModule jobId={recordId || ''} />;
+      case 'category-import':
+        return <AdminCategoryImportModule jobId={recordId || ''} />;
       case 'catalog-schema':
         return <CatalogSchemaModule />;
       case 'categories':

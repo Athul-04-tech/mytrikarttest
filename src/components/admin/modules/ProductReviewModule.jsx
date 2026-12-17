@@ -18,6 +18,7 @@ import {
   Search
 } from 'lucide-react';
 import { apiRequest, openProtectedFile } from '../../../utils/api';
+import { formatCategoryPath } from '../../../utils/categoryUtils';
 import { useToast } from '../../../context/ToastContext';
 
 export default function ProductReviewModule() {
@@ -217,7 +218,7 @@ export default function ProductReviewModule() {
                   <tr key={product.id} className="hover:bg-[#FFF8F2]/60">
                     <td className="p-3"><div className="font-bold text-[#1A2420]">{product.name}</div><div className="text-xs text-[#8A7D73]">Product #{product.id}</div></td>
                     <td className="p-3">{product.vendor_business_name || '?'}</td>
-                    <td className="p-3">{product.category_name || '?'}</td>
+                    <td className="p-3">{formatCategoryPath(product.category_path, product.category_name || '?')}</td>
                     <td className="p-3">{product.official_brand_name || '?'}</td>
                     <td className="p-3 font-mono text-xs">{product.variants?.map((variant) => variant.sku_code).filter(Boolean).join(', ') || '?'}</td>
                     <td className="p-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${product.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{product.is_active ? 'Live' : 'Deactivated'}</span></td>
@@ -317,10 +318,10 @@ export default function ProductReviewModule() {
                           {product.status || 'pending_review'}
                         </span>
                         
-                        {product.category_name && (
+                        {(product.category_name || (Array.isArray(product.category_path) && product.category_path.length > 0)) && (
                           <span className="text-[10px] font-bold text-[#6B6058] bg-[#FFF8F2] border border-[#EAE3DC] px-2 py-0.5 rounded-md flex items-center space-x-1">
                             <Tag className="w-3 h-3 text-[#FF811A]" />
-                            <span>{product.category_name}</span>
+                            <span>{formatCategoryPath(product.category_path, product.category_name)}</span>
                           </span>
                         )}
 

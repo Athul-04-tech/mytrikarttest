@@ -11,6 +11,8 @@ export const ADMIN_NAV_GROUPS = [
     iconName: 'Boxes',
     items: [
       { id: 'products', label: 'Product Management', desc: 'Review, approve, or reject vendor product submissions in moderation queue.' },
+      { id: 'product-imports', label: 'Product imports', desc: 'Read-only view of seller bulk CSV product import jobs and row results.' },
+      { id: 'category-import', label: 'Category import', desc: 'Upload CSV category trees with attributes, preview planned hierarchy, and activate new categories.' },
       { id: 'catalog-schema', label: 'Category & Schema Management', desc: 'Category hierarchy, dynamic specification attributes, and allowed dropdown values.' },
       { id: 'brands', label: 'Brand Management', desc: 'Review and verify vendor brand requests.' }
     ]

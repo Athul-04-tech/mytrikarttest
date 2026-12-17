@@ -284,9 +284,30 @@ export default function SellerProductDetailPage() {
                 {/* Core Specs Card */}
                 <div className="bg-white p-6 rounded-3xl border border-[#EAE3DC] shadow-2xs space-y-4">
                   <div className="flex items-center justify-between border-b border-[#EAE3DC] pb-3">
-                    <span className="text-xs font-bold text-[#6B6058] uppercase tracking-wider flex items-center space-x-1">
-                      <Tag className="w-3.5 h-3.5 text-[#FA661C]" />
-                      <span>Category: {product.category_name || `Category #${product.category || 'N/A'}`}</span>
+                    <span className="text-xs font-bold text-[#6B6058] uppercase tracking-wider flex items-center flex-wrap gap-1">
+                      <Tag className="w-3.5 h-3.5 text-[#FA661C] shrink-0" />
+                      {Array.isArray(product.category_path) && product.category_path.length > 0 ? (
+                        <span>
+                          Category:{' '}
+                          {product.category_path.map((catNode, idx) => (
+                            <React.Fragment key={catNode.id ?? catNode.slug ?? idx}>
+                              {idx > 0 && ' › '}
+                              {catNode.slug ? (
+                                <Link
+                                  to={`/category/${catNode.slug}`}
+                                  className="hover:text-[#FA661C] hover:underline transition-colors"
+                                >
+                                  {catNode.name}
+                                </Link>
+                              ) : (
+                                <span>{catNode.name}</span>
+                              )}
+                            </React.Fragment>
+                          ))}
+                        </span>
+                      ) : (
+                        <span>Category: {product.category_name || `Category #${product.category || 'N/A'}`}</span>
+                      )}
                     </span>
                     <span className="text-xs font-mono font-bold text-[#6B6058]">
                       Slug: /{product.slug}

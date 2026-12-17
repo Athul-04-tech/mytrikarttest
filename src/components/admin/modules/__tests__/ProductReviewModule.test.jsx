@@ -171,4 +171,62 @@ describe('ProductReviewModule Component', () => {
       expect(screen.getByText('Product Review Queue is Clear')).toBeTruthy();
     });
   });
+
+  it('5. renders full category_path on pending and approved products with category_name fallback', async () => {
+    const pendingWithPath = [
+      {
+        ...mockPendingProducts[0],
+        id: 201,
+        name: 'Oxford Shirt',
+        category_name: 'Shirts',
+        category_path: [
+          { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+          { id: 20, name: "Men's Clothing", slug: 'mens-clothing' },
+          { id: 30, name: 'Shirts', slug: 'mens-shirts' },
+        ],
+      },
+      {
+        ...mockPendingProducts[0],
+        id: 202,
+        name: 'Legacy Item',
+        category_name: 'Legacy Cat',
+      },
+    ];
+    const approvedWithPath = [
+      {
+        id: 301,
+        name: 'Approved Linen Shirt',
+        vendor_business_name: 'Linen Co',
+        category_name: 'Linen Shirts',
+        category_path: [
+          { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+          { id: 20, name: "Men's Clothing", slug: 'mens-clothing' },
+          { id: 30, name: 'Shirts', slug: 'mens-shirts' },
+          { id: 40, name: 'Linen Shirts', slug: 'linen-shirts' },
+        ],
+        official_brand_name: 'Linen Brand',
+        variants: [{ sku_code: 'LIN-1' }],
+        is_active: true,
+      },
+    ];
+
+    apiModule.apiRequest.mockImplementation(async (url) => {
+      if (url === '/api/products/admin/products/') return pendingWithPath;
+      if (url.startsWith('/api/products/admin/products/approved/')) return approvedWithPath;
+      return [];
+    });
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText("Men's Fashion › Men's Clothing › Shirts")).toBeTruthy();
+    });
+    expect(screen.getByText('Legacy Cat')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Approved Products/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Men's Fashion › Men's Clothing › Shirts › Linen Shirts")).toBeTruthy();
+    });
+  });
 });

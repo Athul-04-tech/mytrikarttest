@@ -10,6 +10,7 @@ import SellerOrdersWidget from '../components/seller-dashboard/SellerOrdersWidge
 import SellerProductsWidget from '../components/seller-dashboard/SellerProductsWidget';
 import SellerCustomerWidget from '../components/seller-dashboard/SellerCustomerWidget';
 import SellerProductsView from '../components/seller-dashboard/subviews/SellerProductsView';
+import SellerBulkUploadView from '../components/seller-dashboard/subviews/SellerBulkUploadView';
 import SellerOrdersView from '../components/seller-dashboard/subviews/SellerOrdersView';
 import SellerOrderDetailView from '../components/seller-dashboard/subviews/SellerOrderDetailView';
 import SellerSettlementsView from '../components/seller-dashboard/subviews/SellerSettlementsView';
@@ -41,6 +42,7 @@ function SellerDashboardContent() {
   const getActiveSection = () => {
     const path = location.pathname;
     if (path.includes('/seller/announcements')) return 'announcements';
+    if (path.includes('/seller/products/bulk-upload')) return 'bulk-upload';
     if (path.includes('/seller/products')) return 'products';
     if (path.includes('/seller/advertising')) return 'advertising';
     if (path.includes('/seller/warehouse')) return 'warehouse';
@@ -76,6 +78,7 @@ function SellerDashboardContent() {
       dashboard: 'Seller Dashboard — MytriKart Hub',
       announcements: 'Vendor Announcements — MytriKart Hub',
       products: 'Products & Inventory Catalog — MytriKart Hub',
+      'bulk-upload': 'Bulk Product Upload — MytriKart Hub',
       advertising: 'Seller Advertising — MytriKart Hub',
       warehouse: 'Warehouse Storage — MytriKart Hub',
       orders: 'Orders Fulfillment — MytriKart Hub',
@@ -262,6 +265,12 @@ function SellerDashboardContent() {
           {activeSection === 'products' && (
             <SellerProductsView onNavigateToAddProduct={() => navigate('/seller/products/new')} />
           )}
+
+          {/* Sub-view: Bulk Product Upload */}
+          {activeSection === 'bulk-upload' && (() => {
+            const match = location.pathname.match(/\/seller\/products\/bulk-upload\/(\d+)/);
+            return <SellerBulkUploadView initialJobId={match ? match[1] : null} />;
+          })()}
 
           {/* Sub-view: Advertising (Phase 1) */}
           {activeSection === 'advertising' && (

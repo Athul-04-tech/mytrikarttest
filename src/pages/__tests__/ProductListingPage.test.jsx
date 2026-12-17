@@ -195,5 +195,157 @@ describe('ProductListingPage Dedicated Product Listing', () => {
 
     expect(screen.getByText(/No active listings match your search query "NonExistentQueryXYZ"/i)).toBeDefined();
   });
+
+  it('deep-links at level 3 and level 4 with duplicate category names ("Shirts") without mixing branches and queries server by category_slug', async () => {
+    const deepTree = [
+      {
+        id: 10,
+        name: "Men's Fashion",
+        slug: 'mens-fashion',
+        has_children: true,
+        children: [
+          {
+            id: 20,
+            name: "Men's Clothing",
+            slug: 'mens-clothing',
+            has_children: true,
+            children: [
+              {
+                id: 30,
+                name: 'Shirts',
+                slug: 'mens-shirts',
+                has_children: true,
+                children: [
+                  { id: 40, name: 'Casual Shirts', slug: 'mens-casual-shirts', has_children: false, children: [] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 110,
+        name: "Women's Fashion",
+        slug: 'womens-fashion',
+        has_children: true,
+        children: [
+          {
+            id: 120,
+            name: 'Western Wear',
+            slug: 'western-wear',
+            has_children: true,
+            children: [
+              {
+                id: 130,
+                name: 'Shirts',
+                slug: 'womens-shirts',
+                has_children: true,
+                children: [
+                  { id: 140, name: 'Silk Shirts', slug: 'womens-silk-shirts', has_children: false, children: [] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const deepProducts = [
+      {
+        id: 501,
+        name: 'Men Casual Oxford Shirt',
+        slug: 'men-casual-oxford-shirt',
+        category: 40,
+        category_name: 'Casual Shirts',
+        category_slug: 'mens-casual-shirts',
+        images: [],
+        variants: [{ id: 1, price: '1299.00', stock_quantity: 5, currency: 'INR' }],
+        average_rating: 4.6,
+        review_count: 3,
+      },
+      {
+        id: 502,
+        name: 'Men Classic Dress Shirt',
+        slug: 'men-classic-dress-shirt',
+        category: 30,
+        category_name: 'Shirts',
+        category_slug: 'mens-shirts',
+        images: [],
+        variants: [{ id: 2, price: '1599.00', stock_quantity: 8, currency: 'INR' }],
+        average_rating: 4.8,
+        review_count: 6,
+      },
+      {
+        id: 503,
+        name: 'Women Georgette Shirt',
+        slug: 'women-georgette-shirt',
+        category: 130,
+        category_name: 'Shirts',
+        category_slug: 'womens-shirts',
+        images: [],
+        variants: [{ id: 3, price: '1499.00', stock_quantity: 4, currency: 'INR' }],
+        average_rating: 4.7,
+        review_count: 2,
+      },
+      {
+        id: 504,
+        name: 'Women Mulberry Silk Shirt',
+        slug: 'women-mulberry-silk-shirt',
+        category: 140,
+        category_name: 'Silk Shirts',
+        category_slug: 'womens-silk-shirts',
+        images: [],
+        variants: [{ id: 4, price: '2499.00', stock_quantity: 7, currency: 'INR' }],
+        average_rating: 4.9,
+        review_count: 9,
+      },
+    ];
+
+    vi.mocked(apiModule.apiRequest).mockImplementation(async (endpoint) => {
+      if (endpoint === '/api/products/categories/') return deepTree;
+      if (endpoint === '/api/products/published/?category_slug=mens-shirts') {
+        return deepProducts.filter((p) => p.category === 30 || p.category === 40);
+      }
+      if (endpoint === '/api/products/published/?category_slug=womens-silk-shirts') {
+        return deepProducts.filter((p) => p.category === 140);
+      }
+      return [];
+    });
+
+    // Level 3 deep link: /category/mens-shirts
+    const rLevel3 = renderComponent('/category/mens-shirts');
+    expect(await screen.findByText('Men Casual Oxford Shirt')).toBeInTheDocument();
+    expect(screen.getByText('Men Classic Dress Shirt')).toBeInTheDocument();
+    expect(screen.queryByText('Women Georgette Shirt')).toBeNull();
+    expect(screen.queryByText('Women Mulberry Silk Shirt')).toBeNull();
+
+    // All 3 ancestors in breadcrumb and 4 selects rendered (level 3 has children)
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav).toHaveTextContent("Men's Fashion");
+    expect(nav).toHaveTextContent("Men's Clothing");
+    expect(nav).toHaveTextContent('Shirts');
+    expect(screen.getByTestId('category-level-select-0').value).toBe('mens-fashion');
+    expect(screen.getByTestId('category-level-select-1').value).toBe('mens-clothing');
+    expect(screen.getByTestId('category-level-select-2').value).toBe('mens-shirts');
+    expect(screen.getByTestId('category-level-select-3').value).toBe('mens-shirts');
+    expect(apiModule.apiRequest).toHaveBeenCalledWith('/api/products/published/?category_slug=mens-shirts');
+    rLevel3.unmount();
+
+    // Level 4 deep link: /category/womens-silk-shirts
+    renderComponent('/category/womens-silk-shirts');
+    expect(await screen.findByText('Women Mulberry Silk Shirt')).toBeInTheDocument();
+    expect(screen.queryByText('Men Casual Oxford Shirt')).toBeNull();
+    expect(screen.queryByText('Women Georgette Shirt')).toBeNull();
+    const nav4 = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav4).toHaveTextContent("Women's Fashion");
+    expect(nav4).toHaveTextContent('Western Wear');
+    expect(nav4).toHaveTextContent('Shirts');
+    expect(nav4).toHaveTextContent('Silk Shirts');
+    expect(screen.getByTestId('category-level-select-0').value).toBe('womens-fashion');
+    expect(screen.getByTestId('category-level-select-1').value).toBe('western-wear');
+    expect(screen.getByTestId('category-level-select-2').value).toBe('womens-shirts');
+    expect(screen.getByTestId('category-level-select-3').value).toBe('womens-silk-shirts');
+    expect(apiModule.apiRequest).toHaveBeenCalledWith('/api/products/published/?category_slug=womens-silk-shirts');
+  });
 });
 

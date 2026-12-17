@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import SellerProductDetailPage from '../SellerProductDetailPage';
 import * as apiModule from '../../utils/api';
@@ -108,5 +109,39 @@ describe('SellerProductDetailPage — Single Product Specification View', () => 
       expect(screen.getByText('SILK-SAR-BLU')).toBeTruthy();
       expect(screen.getByText('Primary Thumbnail')).toBeTruthy();
     });
+  });
+
+  it('4. renders linked category_path ancestors when provided and falls back to category_name when absent', async () => {
+    const productWithPath = {
+      id: 11,
+      name: 'Oxford Shirt',
+      slug: 'oxford-shirt',
+      category: 30,
+      category_name: 'Shirts',
+      category_path: [
+        { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+        { id: 20, name: "Men's Clothing", slug: 'mens-clothing' },
+        { id: 30, name: 'Shirts', slug: 'mens-shirts' },
+      ],
+      status: 'published',
+      variants: [],
+      attribute_values: [],
+      images: [],
+    };
+
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint) => {
+      if (endpoint.includes('/api/products/vendor/products/11/')) {
+        return Promise.resolve(productWithPath);
+      }
+      return Promise.reject(new Error('Unknown endpoint'));
+    });
+
+    renderComponent('11');
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: "Men's Fashion" })).toHaveAttribute('href', '/category/mens-fashion');
+    });
+    expect(screen.getByRole('link', { name: "Men's Clothing" })).toHaveAttribute('href', '/category/mens-clothing');
+    expect(screen.getByRole('link', { name: 'Shirts' })).toHaveAttribute('href', '/category/mens-shirts');
   });
 });

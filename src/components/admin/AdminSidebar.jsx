@@ -47,6 +47,8 @@ export default function AdminSidebar({
   const { currentUser, logout } = useAuth();
   const [openGroups, setOpenGroups] = useState(['catalog', 'people', 'orders', 'warehouse', 'finance', 'insights', 'platform']);
   const [reportCenterAvailable, setReportCenterAvailable] = useState(false);
+  const [productImportsAvailable, setProductImportsAvailable] = useState(false);
+  const [categoryImportsAvailable, setCategoryImportsAvailable] = useState(false);
 
   const activeSection =
     location.pathname === '/admin'
@@ -62,6 +64,8 @@ export default function AdminSidebar({
     let cancelled = false;
     if (!isStaffAdmin) {
       setReportCenterAvailable(false);
+      setProductImportsAvailable(false);
+      setCategoryImportsAvailable(false);
       return;
     }
     const checkReportCenter = async () => {
@@ -76,7 +80,33 @@ export default function AdminSidebar({
         }
       }
     };
+    const checkProductImports = async () => {
+      try {
+        const data = await apiRequest('/api/products/admin/bulk-imports/?page=1');
+        if (!cancelled) {
+          setProductImportsAvailable(Boolean(data && Array.isArray(data.jobs)));
+        }
+      } catch {
+        if (!cancelled) {
+          setProductImportsAvailable(false);
+        }
+      }
+    };
+    const checkCategoryImports = async () => {
+      try {
+        const data = await apiRequest('/api/products/admin/category-imports/?page=1');
+        if (!cancelled) {
+          setCategoryImportsAvailable(Boolean(data && Array.isArray(data.jobs)));
+        }
+      } catch {
+        if (!cancelled) {
+          setCategoryImportsAvailable(false);
+        }
+      }
+    };
     checkReportCenter();
+    checkProductImports();
+    checkCategoryImports();
     return () => {
       cancelled = true;
     };
@@ -98,6 +128,12 @@ export default function AdminSidebar({
 
     const visibleItems = group.items.filter(item => {
       if (item.id === 'report-center' && !reportCenterAvailable) {
+        return false;
+      }
+      if (item.id === 'product-imports' && !productImportsAvailable) {
+        return false;
+      }
+      if (item.id === 'category-import' && !categoryImportsAvailable) {
         return false;
       }
       return true;

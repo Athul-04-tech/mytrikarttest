@@ -129,4 +129,57 @@ describe('GovernanceQueueModule — Real Backend API Wiring & Governance Flow', 
 
     expect(await screen.findByText('Brand Governance Queue Clear')).toBeInTheDocument();
   });
+
+  it('4. displays category_path on attribute requests and resolves duplicate category names by category_id without name lookup', async () => {
+    const categories = [
+      { id: 10, name: "Men's Fashion", parent: null, parent_path: [] },
+      { id: 20, name: "Men's Clothing", parent: 10, parent_path: [{ id: 10, name: "Men's Fashion" }] },
+      { id: 30, name: 'Shirts', parent: 20, parent_path: [{ id: 10, name: "Men's Fashion" }, { id: 20, name: "Men's Clothing" }] },
+      { id: 110, name: "Women's Fashion", parent: null, parent_path: [] },
+      { id: 120, name: 'Western Wear', parent: 110, parent_path: [{ id: 110, name: "Women's Fashion" }] },
+      { id: 130, name: 'Shirts', parent: 120, parent_path: [{ id: 110, name: "Women's Fashion" }, { id: 120, name: 'Western Wear' }] },
+    ];
+    const reqs = [
+      {
+        id: 11,
+        vendor_name: 'Vendor A',
+        category_id: 30,
+        category_name: 'Shirts',
+        category_path: [
+          { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+          { id: 20, name: "Men's Clothing", slug: 'mens-clothing' },
+          { id: 30, name: 'Shirts', slug: 'mens-shirts' },
+        ],
+        category_attribute_name: 'Collar',
+        requested_value: 'Mandarin',
+        reason: 'New style',
+      },
+      {
+        id: 12,
+        vendor_name: 'Vendor B',
+        category_id: 130,
+        category_name: 'Shirts',
+        category_attribute_name: 'Fabric',
+        requested_value: 'Georgette',
+        reason: 'New fabric',
+      },
+    ];
+
+    apiRequest.mockImplementation(async (url) => {
+      if (url === '/api/products/admin/categories/') return categories;
+      if (url === '/api/products/admin/attribute-value-requests/') return reqs;
+      if (url === '/api/products/admin/brand-requests/') return [];
+      if (url === '/api/products/admin/brands/') return [];
+      return [];
+    });
+
+    render(
+      <ToastProvider>
+        <GovernanceQueueModule defaultTab="attributes" />
+      </ToastProvider>
+    );
+
+    expect(await screen.findByText("Men's Fashion › Men's Clothing › Shirts")).toBeInTheDocument();
+    expect(screen.getByText("Women's Fashion › Western Wear › Shirts")).toBeInTheDocument();
+  });
 });

@@ -1,23 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { Tag, ShieldCheck, CheckCircle2, AlertCircle, RefreshCw, X, Check, Ban, Sparkles, Building2, ExternalLink, Power } from 'lucide-react';
 import { apiRequest, openProtectedFile } from '../../../utils/api';
+import {
+  buildAdminCategoryFullPath,
+  formatCategoryPath,
+} from '../../../utils/categoryUtils';
 import { useToast } from '../../../context/ToastContext';
 
 export function getCategoryFullPath(req, categories = []) {
   if (!req) return 'Category';
-  if (!categories || categories.length === 0) {
-    return req.category_name || 'Category';
+  if (Array.isArray(req.category_path) && req.category_path.length > 0) {
+    return formatCategoryPath(req.category_path, req.category_name || 'Category');
   }
-  const cat = categories.find(c => c.name === req.category_name);
-  if (!cat) return req.category_name || 'Category';
-
-  if (cat.parent) {
-    const parentCat = categories.find(c => c.id === cat.parent);
-    if (parentCat) {
-      return `${parentCat.name} › ${cat.name}`;
+  if (req.category_id != null && Array.isArray(categories) && categories.length > 0) {
+    const cat = categories.find((c) => c && String(c.id) === String(req.category_id));
+    if (cat) {
+      return buildAdminCategoryFullPath(cat, categories);
     }
   }
-  return cat.name;
+  return req.category_name || 'Category';
 }
 
 export function AttributeRequestCards({
@@ -77,7 +78,7 @@ export function AttributeRequestCards({
           >
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[10px] font-extrabold text-[#FA661C] uppercase tracking-wider bg-[#FFF3EC] px-2.5 py-1 rounded-lg border border-[#FA661C]/20 max-w-[80%] truncate">
+                <span className="text-[10px] font-extrabold text-[#FA661C] uppercase tracking-wider bg-[#FFF3EC] px-2.5 py-1 rounded-lg border border-[#FA661C]/20 break-words">
                   {fullCategoryPath}
                 </span>
                 <span className="text-[10px] font-mono text-[#6B6058] bg-[#FFF8F2] px-2 py-0.5 rounded border border-[#EAE3DC] shrink-0">

@@ -140,4 +140,51 @@ describe('CatalogSchemaModule — Category, Attribute & Allowed Value Admin Gove
     expect(await screen.findByText('Deletion Protection Active')).toBeInTheDocument();
     expect(screen.getByText(/This catalog record is referenced by existing product data and cannot be deleted/i)).toBeInTheDocument();
   });
+
+  it('shows full parent_path in category list and filters/sorts/excludes self and descendants in parent picker on edit', async () => {
+    const deepAdminCategories = [
+      { id: 1, name: "Men's Fashion", slug: 'mens-fashion', parent: null, parent_path: [], has_children: true, is_active: true, always_requires_review: false },
+      { id: 2, name: "Men's Clothing", slug: 'mens-clothing', parent: 1, parent_path: [{ id: 1, name: "Men's Fashion", slug: 'mens-fashion' }], has_children: true, is_active: true, always_requires_review: false },
+      { id: 3, name: 'Shirts', slug: 'mens-shirts', parent: 2, parent_path: [{ id: 1, name: "Men's Fashion", slug: 'mens-fashion' }, { id: 2, name: "Men's Clothing", slug: 'mens-clothing' }], has_children: true, is_active: true, always_requires_review: false },
+      { id: 4, name: 'Casual Shirts', slug: 'mens-casual-shirts', parent: 3, parent_path: [{ id: 1, name: "Men's Fashion", slug: 'mens-fashion' }, { id: 2, name: "Men's Clothing", slug: 'mens-clothing' }, { id: 3, name: 'Shirts', slug: 'mens-shirts' }], has_children: false, is_active: true, always_requires_review: false },
+      { id: 5, name: "Women's Fashion", slug: 'womens-fashion', parent: null, parent_path: [], has_children: false, is_active: true, always_requires_review: false },
+      { id: 6, name: 'Electronics', slug: 'electronics', parent: null, parent_path: [], has_children: false, is_active: true, always_requires_review: false },
+    ];
+
+    apiRequest.mockImplementation((url) => {
+      if (url === '/api/products/admin/categories/') return Promise.resolve(deepAdminCategories);
+      if (url.includes('/attributes/')) return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+
+    renderModule();
+
+    expect(await screen.findByText("Men's Fashion › Men's Clothing › Shirts › Casual Shirts")).toBeInTheDocument();
+    expect(screen.getAllByText('Has sub-categories').length).toBeGreaterThan(0);
+
+    // Click Edit on "Men's Clothing" (sorted order: Electronics, Men's Fashion, Men's Fashion > Men's Clothing, ...)
+    const editBtns = await screen.findAllByTitle('Edit Category');
+    fireEvent.click(editBtns[2]);
+
+    expect(await screen.findByText('Edit Category #2')).toBeInTheDocument();
+
+    const parentSelect = screen.getByLabelText('Parent Category');
+    const optionTexts = Array.from(parentSelect.querySelectorAll('option')).map((o) => o.textContent);
+
+    // Keeps root & unrelated branches, excludes self (#2) and descendants (#3 Shirts, #4 Casual Shirts)
+    expect(optionTexts).toContain('-- None (Root Category) --');
+    expect(optionTexts).toContain("Men's Fashion");
+    expect(optionTexts).toContain("Women's Fashion");
+    expect(optionTexts).toContain('Electronics');
+    expect(optionTexts).not.toContain("Men's Fashion › Men's Clothing");
+    expect(optionTexts).not.toContain("Men's Fashion › Men's Clothing › Shirts");
+    expect(optionTexts).not.toContain("Men's Fashion › Men's Clothing › Shirts › Casual Shirts");
+
+    // Searchable parent picker filters options by full path (while retaining current parent selection)
+    const parentSearch = screen.getByLabelText('Search parent category');
+    fireEvent.change(parentSearch, { target: { value: 'women' } });
+    const filteredTexts = Array.from(parentSelect.querySelectorAll('option')).map((o) => o.textContent);
+    expect(filteredTexts).toContain("Women's Fashion");
+    expect(filteredTexts).not.toContain('Electronics');
+  });
 });

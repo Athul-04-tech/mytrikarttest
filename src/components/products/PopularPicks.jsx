@@ -4,7 +4,7 @@ import ProductCard from './ProductCard';
 import { Sparkles, Layers, Tag, Star, Zap } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../utils/api';
-import { findCategoryNode, getDescendantCategoryKeys } from '../../utils/categoryUtils';
+import { findCategoryNodeByIdOrSlug, getDescendantCategoryIds } from '../../utils/categoryUtils';
 
 function normalizeProduct(p) {
   const primaryVar = p.variants?.[0] || {};
@@ -37,7 +37,7 @@ function normalizeProduct(p) {
     slug: p.slug,
     category: p.category_name || 'General',
     categoryId: p.category,
-    categorySlug: (p.category_name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    categorySlug: p.category_slug || '',
     price: `₹${rawPrice.toLocaleString('en-IN')}`,
     rawPrice,
     originalPrice: originalPriceFormatted,
@@ -109,27 +109,25 @@ export default function PopularPicks({ activeCategory = 'for-you' }) {
     return categoriesMap[activeCategory] || activeCategory.replace(/-/g, ' ').toUpperCase();
   }, [activeCategory, categoriesMap]);
 
-  // Filter products based on selected category including descendant subcategories
+  // Filter products based on selected category including descendant subcategories (ID-only)
   const baseCategoryProducts = useMemo(() => {
     if (activeCategory === 'for-you') {
       return products;
     }
 
-    const targetNode = findCategoryNode(categoriesTree, activeCategory);
+    const targetNode = findCategoryNodeByIdOrSlug(categoriesTree, activeCategory);
     if (targetNode) {
-      const keys = getDescendantCategoryKeys(targetNode);
-      return products.filter((p) => 
-        keys.ids.has(String(p.categoryId)) ||
-        keys.slugs.has(p.categorySlug) ||
-        keys.names.has(p.category.toLowerCase())
-      );
+      const allowedIds = new Set(getDescendantCategoryIds(targetNode).map(String));
+      return products.filter((p) => p.categoryId != null && allowedIds.has(String(p.categoryId)));
     }
 
-    // Fallback to exact match if category node isn't found in tree
-    return products.filter((p) => 
+    if (categoriesTree.length > 0) {
+      return [];
+    }
+
+    return products.filter((p) =>
       String(p.categoryId) === String(activeCategory) ||
-      p.categorySlug === activeCategory ||
-      p.category.toLowerCase().replace(/[^a-z0-9]+/g, '-') === activeCategory
+      (p.categorySlug && p.categorySlug.toLowerCase() === String(activeCategory).toLowerCase())
     );
   }, [products, activeCategory, categoriesTree]);
 
