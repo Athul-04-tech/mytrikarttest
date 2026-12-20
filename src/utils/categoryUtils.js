@@ -1,4 +1,36 @@
 /**
+ * Return a new array of categories sorted alphabetically by name (case-insensitive,
+ * numeric-aware so "Size 2" precedes "Size 10"), with stable ID tie-breaking.
+ * Never mutates the input array.
+ */
+export function sortCategoriesByName(list) {
+  if (!Array.isArray(list)) return [];
+  return [...list].sort((a, b) => {
+    const nameA = String(a?.name ?? a?.path ?? '');
+    const nameB = String(b?.name ?? b?.path ?? '');
+    const cmp = nameA.localeCompare(nameB, undefined, { sensitivity: 'base', numeric: true });
+    if (cmp !== 0) return cmp;
+    return String(a?.id ?? '').localeCompare(String(b?.id ?? ''), undefined, { numeric: true });
+  });
+}
+
+/**
+ * Recursively return a new category tree with every level sorted by sortCategoriesByName.
+ */
+export function sortCategoryTree(tree) {
+  if (!Array.isArray(tree)) return [];
+  return sortCategoriesByName(tree).map((node) => {
+    if (!node || !Array.isArray(node.children) || node.children.length === 0) {
+      return node;
+    }
+    return {
+      ...node,
+      children: sortCategoryTree(node.children),
+    };
+  });
+}
+
+/**
  * Recursively gather all category IDs for a given node and its descendants (children, grandchildren, etc.)
  * @param {Object} node - Category object with { id, slug, children, ... }
  * @returns {Array<number|string>} Array of category IDs contained in the subtree

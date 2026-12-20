@@ -440,8 +440,18 @@ export default function SellerProductDetailPage() {
                   </table>
                 </div>
               ) : (
-                <div className="p-6 bg-[#FFF8F2]/40 border border-[#EAE3DC] rounded-2xl text-center text-xs text-[#6B6058]">
-                  No SKU variants configured for this product listing yet.
+                <div className="space-y-3">
+                  {product.status === 'published' && (
+                    <div role="alert" className="p-4 bg-[#FEF3C7] border border-[#F59E0B]/50 rounded-2xl text-xs font-bold text-[#92400E] flex items-start space-x-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+                      <span>
+                        This product has no price or stock set, so it is not purchasable in the store. Edit it and add a price and stock.
+                      </span>
+                    </div>
+                  )}
+                  <div className="p-6 bg-[#FFF8F2]/40 border border-[#EAE3DC] rounded-2xl text-center text-xs text-[#6B6058]">
+                    No SKU variants configured for this product listing yet.
+                  </div>
                 </div>
               )}
             </div>

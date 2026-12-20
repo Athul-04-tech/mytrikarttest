@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import TopUtilityBar from './TopUtilityBar';
 import SearchBar from './SearchBar';
+import AllCategoriesMenu from '../navigation/MegaMenu';
 import AccountMenuDropdown from '../dropdowns/AccountMenuDropdown';
 import MoreDropdown from '../dropdowns/MoreDropdown';
 import SponsoredAdSlot from '../advertising/SponsoredAdSlot';
@@ -217,8 +218,11 @@ export default function Header({
           />
         </div>
 
-        {/* Search Bar Container */}
-        <SearchBar />
+        {/* All Categories + Search Bar Container */}
+        <div className="w-full sm:flex-1 flex items-center gap-2.5 min-w-0">
+          <AllCategoriesMenu />
+          <SearchBar />
+        </div>
 
         {/* Right Desktop Utility Icons */}
         <div className="hidden sm:flex items-center space-x-3 md:space-x-4 relative">

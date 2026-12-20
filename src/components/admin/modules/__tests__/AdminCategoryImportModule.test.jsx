@@ -867,9 +867,9 @@ describe('Admin Category Import Screens', () => {
       expect(within(activatePanel).getByText('Clothing › Men › T-Shirts')).toBeInTheDocument();
       expect(within(activatePanel).getByText('Clothing › Men › Polos')).toBeInTheDocument();
 
-      // Uncheck 702 -> activate only [701]
-      const checkboxes = screen.getAllByRole('checkbox');
-      fireEvent.click(checkboxes[1]);
+      // Uncheck 702 (Polos) -> activate only [701]
+      const polosCheckbox = within(screen.getByText('Clothing › Men › Polos').closest('label')).getByRole('checkbox');
+      fireEvent.click(polosCheckbox);
       fireEvent.click(screen.getByRole('button', { name: 'Activate selected categories' }));
 
       // Exact dialog text check

@@ -24,6 +24,7 @@ import { apiRequest } from '../../../utils/api';
 import {
   buildAdminCategoryFullPath,
   getAdminCategoryDescendantIds,
+  sortCategoriesByName,
 } from '../../../utils/categoryUtils';
 import { useToast } from '../../../context/ToastContext';
 import GovernanceQueueModule, { AttributeRequestCards, getCategoryFullPath } from './GovernanceQueueModule';
@@ -448,7 +449,7 @@ export default function CatalogSchemaModule() {
 
   const filteredCategories = useMemo(() => {
     const query = categorySearch.trim().toLowerCase();
-    return categories
+    const matching = categories
       .filter((c) => {
         if (!query) return true;
         const fullPath = categoryFullPathById.get(String(c.id)) || c.name || '';
@@ -458,11 +459,15 @@ export default function CatalogSchemaModule() {
           fullPath.toLowerCase().includes(query)
         );
       })
-      .sort((a, b) => {
-        const pathA = categoryFullPathById.get(String(a.id)) || a.name || '';
-        const pathB = categoryFullPathById.get(String(b.id)) || b.name || '';
-        return pathA.localeCompare(pathB);
-      });
+      .map((c) => ({
+        ...c,
+        name: categoryFullPathById.get(String(c.id)) || c.name || '',
+        _rawName: c.name,
+      }));
+    return sortCategoriesByName(matching).map(({ _rawName, ...c }) => ({
+      ...c,
+      name: _rawName,
+    }));
   }, [categories, categorySearch, categoryFullPathById]);
 
   const parentPickerOptions = useMemo(() => {
@@ -472,7 +477,7 @@ export default function CatalogSchemaModule() {
         : new Set();
     const query = parentCategorySearch.trim().toLowerCase();
 
-    return categories
+    const matching = categories
       .filter((c) => !excludedIds.has(String(c.id)))
       .map((c) => ({
         ...c,
@@ -486,7 +491,15 @@ export default function CatalogSchemaModule() {
           (c.slug || '').toLowerCase().includes(query)
         );
       })
-      .sort((a, b) => a.fullPath.localeCompare(b.fullPath));
+      .map((c) => ({
+        ...c,
+        _rawName: c.name,
+        name: c.fullPath,
+      }));
+    return sortCategoriesByName(matching).map(({ _rawName, ...c }) => ({
+      ...c,
+      name: _rawName,
+    }));
   }, [categories, categoryModalMode, catFormData.id, catFormData.parent, parentCategorySearch, categoryFullPathById]);
 
   return (

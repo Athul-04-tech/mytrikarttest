@@ -4,6 +4,7 @@ import ProductCard from './ProductCard';
 import { Sparkles, Layers, Tag, Star, Zap } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { apiRequest } from '../../utils/api';
+import { useCategoryTree } from '../../hooks/useCategoryTree';
 import { findCategoryNodeByIdOrSlug, getDescendantCategoryIds } from '../../utils/categoryUtils';
 
 function normalizeProduct(p) {
@@ -56,42 +57,38 @@ function normalizeProduct(p) {
 export default function PopularPicks({ activeCategory = 'for-you' }) {
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'top-rated' | 'under-2999' | 'deals'
   const [products, setProducts] = useState([]);
-  const [categoriesTree, setCategoriesTree] = useState([]);
-  const [categoriesMap, setCategoriesMap] = useState({});
+  const { categoriesTree } = useCategoryTree();
   const [fetching, setFetching] = useState(true);
   const toast = useToast();
 
-  // Fetch real published products and category map on mount
+  const categoriesMap = useMemo(() => {
+    const catMap = {};
+    const mapTree = (cats) => {
+      cats.forEach((c) => {
+        catMap[c.id] = c.name;
+        catMap[c.slug] = c.name;
+        if (c.children?.length) mapTree(c.children);
+      });
+    };
+    if (Array.isArray(categoriesTree)) {
+      mapTree(categoriesTree);
+    }
+    return catMap;
+  }, [categoriesTree]);
+
+  // Fetch real published products on mount
   useEffect(() => {
     let isMounted = true;
     setFetching(true);
 
-    Promise.all([
-      apiRequest('/api/products/published/'),
-      apiRequest('/api/products/categories/').catch(() => [])
-    ])
-      .then(([rawProducts, rawCats]) => {
+    apiRequest('/api/products/published/')
+      .then((rawProducts) => {
         if (!isMounted) return;
-
-        if (Array.isArray(rawCats)) {
-          setCategoriesTree(rawCats);
-          const catMap = {};
-          const mapTree = (cats) => {
-            cats.forEach((c) => {
-              catMap[c.id] = c.name;
-              catMap[c.slug] = c.name;
-              if (c.children?.length) mapTree(c.children);
-            });
-          };
-          mapTree(rawCats);
-          setCategoriesMap(catMap);
-        }
-
         if (Array.isArray(rawProducts)) {
           setProducts(rawProducts.map(normalizeProduct));
         }
       })
-      .catch((err) => {
+      .catch(() => {
         // Log error silently
       })
       .finally(() => {

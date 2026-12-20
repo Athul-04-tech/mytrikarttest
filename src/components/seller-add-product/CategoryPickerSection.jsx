@@ -15,6 +15,7 @@ import {
   findCategoryTrail,
   flattenCategoryTreeWithPaths,
   formatCategoryPath,
+  sortCategoryTree,
 } from '../../utils/categoryUtils';
 
 export default function CategoryPickerSection({
@@ -28,16 +29,20 @@ export default function CategoryPickerSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [drillTrailIds, setDrillTrailIds] = useState([]);
 
+  const sortedCategoriesTree = useMemo(() => {
+    return sortCategoryTree(categoriesTree);
+  }, [categoriesTree]);
+
   // Sync drill-down trail whenever selectedCategory changes (including edit mode pre-fill)
   useEffect(() => {
-    if (!selectedCategory?.id || !Array.isArray(categoriesTree) || categoriesTree.length === 0) {
+    if (!selectedCategory?.id || sortedCategoriesTree.length === 0) {
       return;
     }
-    const trail = findCategoryTrail(categoriesTree, { id: selectedCategory.id });
+    const trail = findCategoryTrail(sortedCategoriesTree, { id: selectedCategory.id });
     if (trail.length > 0) {
       setDrillTrailIds(trail.map((node) => node.id));
     }
-  }, [selectedCategory?.id, categoriesTree]);
+  }, [selectedCategory?.id, sortedCategoriesTree]);
 
   const handleCategoryClick = (cat, depthIndex = null) => {
     if (depthIndex !== null) {
@@ -55,7 +60,7 @@ export default function CategoryPickerSection({
   const confirmChange = () => {
     if (confirmPendingCategory) {
       const target = confirmPendingCategory;
-      const trail = findCategoryTrail(categoriesTree, { id: target.id });
+      const trail = findCategoryTrail(sortedCategoriesTree, { id: target.id });
       if (trail.length > 0) {
         setDrillTrailIds(trail.map((node) => node.id));
       }
@@ -64,21 +69,21 @@ export default function CategoryPickerSection({
     }
   };
 
-  const hasApiCategories = Array.isArray(categoriesTree) && categoriesTree.length > 0;
+  const hasApiCategories = sortedCategoriesTree.length > 0;
 
   const activeTrailIds = useMemo(() => {
     if (drillTrailIds.length > 0) return drillTrailIds;
     if (selectedCategory?.id != null && hasApiCategories) {
-      return findCategoryTrail(categoriesTree, { id: selectedCategory.id }).map((n) => n.id);
+      return findCategoryTrail(sortedCategoriesTree, { id: selectedCategory.id }).map((n) => n.id);
     }
     return [];
-  }, [drillTrailIds, selectedCategory?.id, hasApiCategories, categoriesTree]);
+  }, [drillTrailIds, selectedCategory?.id, hasApiCategories, sortedCategoriesTree]);
 
   // Build N-level drill-down columns/tiers dynamically
   const drillLevels = useMemo(() => {
     if (!hasApiCategories) return [];
     const levels = [];
-    let currentOptions = categoriesTree;
+    let currentOptions = sortedCategoriesTree;
     let levelIndex = 0;
 
     while (Array.isArray(currentOptions) && currentOptions.length > 0) {
@@ -103,11 +108,11 @@ export default function CategoryPickerSection({
     }
 
     return levels;
-  }, [hasApiCategories, categoriesTree, activeTrailIds]);
+  }, [hasApiCategories, sortedCategoriesTree, activeTrailIds]);
 
   const flattenedCategories = useMemo(() => {
-    return flattenCategoryTreeWithPaths(categoriesTree);
-  }, [categoriesTree]);
+    return flattenCategoryTreeWithPaths(sortedCategoriesTree);
+  }, [sortedCategoriesTree]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -119,7 +124,7 @@ export default function CategoryPickerSection({
   const selectedFullPath = useMemo(() => {
     if (!selectedCategory) return '';
     if (hasApiCategories && selectedCategory.id != null) {
-      const trail = findCategoryTrail(categoriesTree, { id: selectedCategory.id });
+      const trail = findCategoryTrail(sortedCategoriesTree, { id: selectedCategory.id });
       if (trail.length > 0) {
         return trail.map((node) => node.name).join(' › ');
       }
@@ -128,7 +133,7 @@ export default function CategoryPickerSection({
       return formatCategoryPath(selectedCategory.category_path, selectedCategory.name);
     }
     return selectedCategory.displayName || selectedCategory.name || selectedCategory.subCategory || '';
-  }, [selectedCategory, categoriesTree, hasApiCategories]);
+  }, [selectedCategory, sortedCategoriesTree, hasApiCategories]);
 
   const selectedHasChildren = useMemo(() => {
     if (!selectedCategory) return false;

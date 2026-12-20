@@ -1,3 +1,5 @@
+import { sortCategoriesByName } from './categoryUtils';
+
 /**
  * Pure display & API helpers for Admin Category Import screens.
  * Displays server counts, statuses, tree nodes, and errors verbatim without browser arithmetic.
@@ -285,7 +287,7 @@ export function normalizeCreatedCategoryChoices(createdCategories) {
       isActive: Boolean(item.is_active),
     });
   }
-  return list;
+  return sortCategoriesByName(list);
 }
 
 export function getUploaderDisplay(job) {

@@ -1173,6 +1173,10 @@ describe('Bulk Product Upload Screens (Seller & Admin)', () => {
 
       expect(await screen.findByText('Men Oxford Casual Shirt')).toBeInTheDocument();
       expect(screen.getByText('Women Western Shirt')).toBeInTheDocument();
+      expect(screen.getAllByText('No SKUs configured').length).toBeGreaterThan(0);
+      expect(
+        screen.getAllByText('This product has no price or stock set, so it is not purchasable in the store. Edit it and add a price and stock.').length
+      ).toBeGreaterThan(0);
 
       // Drill down Level 1 -> Level 2 -> Level 3 (Men's Shirts) -> Level 4 (Casual Shirts)
       fireEvent.change(screen.getByTestId('seller-category-level-select-0'), { target: { value: '10' } });

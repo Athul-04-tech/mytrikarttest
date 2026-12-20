@@ -6,6 +6,7 @@ import DeliveryModal from '../components/modals/DeliveryModal';
 import ProductCard from '../components/products/ProductCard';
 import { apiRequest } from '../utils/api';
 import { useToast } from '../context/ToastContext';
+import { useCategoryTree } from '../hooks/useCategoryTree';
 import {
   findCategoryTrail,
   getDescendantCategoryIds,
@@ -81,7 +82,7 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
   const toast = useToast();
 
   const [products, setProducts] = useState([]);
-  const [categoriesTree, setCategoriesTree] = useState([]);
+  const { categoriesTree } = useCategoryTree();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -123,13 +124,9 @@ export default function ProductListingPage({ isLoggedIn, currentUser, onLogout }
     const qs = apiParams.toString();
     const productsEndpoint = qs ? `/api/products/published/?${qs}` : '/api/products/published/';
 
-    Promise.all([
-      apiRequest(productsEndpoint),
-      apiRequest('/api/products/categories/').catch(() => [])
-    ])
-      .then(([rawProducts, rawCats]) => {
+    apiRequest(productsEndpoint)
+      .then((rawProducts) => {
         if (!isMounted) return;
-        if (Array.isArray(rawCats)) setCategoriesTree(rawCats);
         if (Array.isArray(rawProducts)) setProducts(rawProducts.map(normalizeProduct));
       })
       .catch((err) => {

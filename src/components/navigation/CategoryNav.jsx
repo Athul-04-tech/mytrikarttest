@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   Sparkles, 
   Shirt, 
@@ -14,7 +15,9 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
-import { apiRequest } from '../../utils/api';
+import { useCategoryTree } from '../../hooks/useCategoryTree';
+import { nodeHasChildren } from '../../utils/categoryUtils';
+import { MegaMenuPanel } from './MegaMenu';
 
 // Locked unified icon mapping with consistent stroke style
 const ICON_MAP = {
@@ -67,38 +70,113 @@ export default function CategoryNav({ activeCategory = 'for-you', onSelectCatego
   const [rippleTarget, setRippleTarget] = useState(null);
   const [showLeftFade, setShowLeftFade] = useState(false);
   const [showRightFade, setShowRightFade] = useState(true);
-  const [categories, setCategories] = useState([
-    { id: 'for-you', label: 'For You', slug: 'for-you', iconComp: Sparkles }
-  ]);
+  const [hoveredCategory, setHoveredCategory] = useState(null);
 
+  const { categoriesTree } = useCategoryTree();
+  const location = useLocation();
+
+  const navRef = useRef(null);
   const scrollContainerRef = useRef(null);
+  const hoverIntentTimerRef = useRef(null);
+  const closeIntentTimerRef = useRef(null);
 
-  // Fetch real top-level categories from backend GET /api/products/categories/
+  const categories = useMemo(() => {
+    const realCategories = Array.isArray(categoriesTree)
+      ? categoriesTree.map((cat) => ({
+          id: cat.slug || String(cat.id),
+          backendId: cat.id,
+          label: cat.name,
+          slug: cat.slug,
+          iconComp: getCategoryIcon(cat.name, cat.slug),
+          rawNode: cat,
+        }))
+      : [];
+    return [
+      { id: 'for-you', label: 'For You', slug: 'for-you', iconComp: Sparkles, rawNode: null },
+      ...realCategories,
+    ];
+  }, [categoriesTree]);
+
+  const clearHoverTimers = () => {
+    if (hoverIntentTimerRef.current) {
+      clearTimeout(hoverIntentTimerRef.current);
+      hoverIntentTimerRef.current = null;
+    }
+    if (closeIntentTimerRef.current) {
+      clearTimeout(closeIntentTimerRef.current);
+      closeIntentTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearHoverTimers(), []);
+
+  // Close hover panel on route change
   useEffect(() => {
-    let isMounted = true;
-    apiRequest('/api/products/categories/')
-      .then((data) => {
-        if (isMounted && Array.isArray(data)) {
-          const realCategories = data.map((cat) => ({
-            id: cat.slug || String(cat.id),
-            backendId: cat.id,
-            label: cat.name,
-            slug: cat.slug,
-            iconComp: getCategoryIcon(cat.name, cat.slug)
-          }));
-          setCategories([
-            { id: 'for-you', label: 'For You', slug: 'for-you', iconComp: Sparkles },
-            ...realCategories
-          ]);
-        }
-      })
-      .catch(() => {
-        // Keep For You if error
-      });
-    return () => {
-      isMounted = false;
+    clearHoverTimers();
+    setHoveredCategory(null);
+  }, [location.pathname, location.search]);
+
+  // Close hover panel on Escape or click outside
+  useEffect(() => {
+    if (!hoveredCategory) return undefined;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        clearHoverTimers();
+        setHoveredCategory(null);
+      }
     };
-  }, []);
+
+    const handleMouseDown = (e) => {
+      if (navRef.current && !navRef.current.contains(e.target)) {
+        clearHoverTimers();
+        setHoveredCategory(null);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
+  }, [hoveredCategory]);
+
+  const handleStripItemHover = (cat) => {
+    clearHoverTimers();
+    if (!cat.rawNode || !nodeHasChildren(cat.rawNode)) {
+      hoverIntentTimerRef.current = setTimeout(() => {
+        setHoveredCategory(null);
+      }, 120);
+      return;
+    }
+    hoverIntentTimerRef.current = setTimeout(() => {
+      setHoveredCategory(cat.rawNode);
+    }, 120);
+  };
+
+  const handleStripItemFocus = (cat) => {
+    clearHoverTimers();
+    if (cat.rawNode && nodeHasChildren(cat.rawNode)) {
+      setHoveredCategory(cat.rawNode);
+    } else {
+      setHoveredCategory(null);
+    }
+  };
+
+  const handleNavMouseLeave = () => {
+    clearHoverTimers();
+    closeIntentTimerRef.current = setTimeout(() => {
+      setHoveredCategory(null);
+    }, 120);
+  };
+
+  const handleNavMouseEnter = () => {
+    if (closeIntentTimerRef.current) {
+      clearTimeout(closeIntentTimerRef.current);
+      closeIntentTimerRef.current = null;
+    }
+  };
 
   // Sync incoming activeCategory prop
   useEffect(() => {
@@ -150,6 +228,9 @@ export default function CategoryNav({ activeCategory = 'for-you', onSelectCatego
 
   return (
     <nav 
+      ref={navRef}
+      onMouseEnter={handleNavMouseEnter}
+      onMouseLeave={handleNavMouseLeave}
       aria-label="Marketplace Category Navigation"
       className="bg-white border-b border-[#EAE3DC] py-2.5 shadow-2xs sticky top-[var(--header-h,105px)] z-30 transition-colors"
     >
@@ -199,11 +280,24 @@ export default function CategoryNav({ activeCategory = 'for-you', onSelectCatego
             const isRippling = cat.id === rippleTarget;
             const tone = CATEGORY_TONES[cat.id] || CATEGORY_TONES['for-you'];
 
+            const hasSubmenu = Boolean(cat.rawNode && nodeHasChildren(cat.rawNode));
+            const isHovered = Boolean(
+              hoveredCategory && cat.rawNode && String(hoveredCategory.id) === String(cat.rawNode.id)
+            );
+
             return (
               <button
                 key={cat.id}
                 type="button"
-                onClick={(e) => handleSelect(cat.id, e)}
+                onClick={(e) => {
+                  clearHoverTimers();
+                  setHoveredCategory(null);
+                  handleSelect(cat.id, e);
+                }}
+                onMouseEnter={() => handleStripItemHover(cat)}
+                onFocus={() => handleStripItemFocus(cat)}
+                aria-haspopup={hasSubmenu ? 'menu' : undefined}
+                aria-expanded={hasSubmenu ? isHovered : undefined}
                 className={`flex flex-col items-center justify-center shrink-0 px-2 sm:px-3 py-1.5 rounded-2xl transition-all duration-200 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FA661C] focus-visible:ring-offset-2 relative snap-align-center cursor-pointer ${
                   isActive ? 'scale-[1.03]' : 'hover:bg-[#FFFFFF]/80'
                 }`}
@@ -257,6 +351,22 @@ export default function CategoryNav({ activeCategory = 'for-you', onSelectCatego
         </div>
 
       </div>
+
+      {/* Desktop Hover MegaMenu Panel (width >= 1024px) */}
+      {hoveredCategory && nodeHasChildren(hoveredCategory) && (
+        <div
+          data-testid="strip-mega-menu-panel"
+          className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-full w-full max-w-5xl px-6 pt-1 z-30"
+        >
+          <MegaMenuPanel
+            category={hoveredCategory}
+            onNavigate={() => {
+              clearHoverTimers();
+              setHoveredCategory(null);
+            }}
+          />
+        </div>
+      )}
     </nav>
   );
 }

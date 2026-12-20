@@ -143,5 +143,8 @@ describe('SellerProductDetailPage — Single Product Specification View', () => 
     });
     expect(screen.getByRole('link', { name: "Men's Clothing" })).toHaveAttribute('href', '/category/mens-clothing');
     expect(screen.getByRole('link', { name: 'Shirts' })).toHaveAttribute('href', '/category/mens-shirts');
+    expect(
+      screen.getByText('This product has no price or stock set, so it is not purchasable in the store. Edit it and add a price and stock.')
+    ).toBeInTheDocument();
   });
 });

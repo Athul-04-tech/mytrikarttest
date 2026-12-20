@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Trash2, AlertCircle, Loader2, Search, Filter, Upload } from 'lucide-react';
 import { apiRequest } from '../../../utils/api';
 import { useToast } from '../../../context/ToastContext';
-import { findCategoryTrail, getDescendantCategoryIds } from '../../../utils/categoryUtils';
+import { findCategoryTrail, getDescendantCategoryIds, sortCategoryTree } from '../../../utils/categoryUtils';
 
 export default function SellerProductsView({ onNavigateToAddProduct }) {
   const toast = useToast();
@@ -57,7 +57,7 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
 
         if (active) {
           if (Array.isArray(productsData)) setProducts(productsData);
-          if (Array.isArray(categoriesData)) setCategoriesTree(categoriesData);
+          if (Array.isArray(categoriesData)) setCategoriesTree(sortCategoryTree(categoriesData));
         }
       } catch (err) {
         if (active) setError(err.message || 'Unable to load catalog list.');
@@ -323,7 +323,14 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
                             </div>
                           ))
                         ) : (
-                          <span className="text-[#6B6058]">No SKUs configured</span>
+                          <div className="space-y-1">
+                            <span className="text-[#6B6058] block">No SKUs configured</span>
+                            {product.status === 'published' && (
+                              <p className="text-[11px] font-bold text-[#B45309] bg-[#FEF3C7] border border-[#F59E0B]/40 rounded-lg px-2 py-1">
+                                This product has no price or stock set, so it is not purchasable in the store. Edit it and add a price and stock.
+                              </p>
+                            )}
+                          </div>
                         )}
                       </td>
 

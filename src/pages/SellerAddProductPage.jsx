@@ -93,6 +93,7 @@ export default function SellerAddProductPage() {
 
   // 5. Variants Matrix State
   const [variants, setVariants] = useState([]);
+  const [baseVariant, setBaseVariant] = useState(null);
 
   // 6. Media Gallery State
   const [images, setImages] = useState([]);
@@ -138,6 +139,7 @@ export default function SellerAddProductPage() {
 
     let isMounted = true;
     setEditVariantsReady(false);
+    setBaseVariant(null);
     async function loadProductDetail() {
       setIsLoadingEditData(true);
       try {
@@ -224,18 +226,34 @@ export default function SellerAddProductPage() {
           setStockQuantity(firstVariant.stock_quantity !== undefined ? String(firstVariant.stock_quantity) : '');
           setBaseSku(firstVariant.sku_code || '');
 
-          const formattedVariants = product.variants.map((v) => ({
-            id: v.id,
-            comboId: Object.values(v.attributes || {}).join('__') || `VAR-${v.id}`,
-            sku: v.sku_code,
-            combinationLabel: Object.entries(v.attributes || {}).map(([k, val]) => `${k}: ${val}`).join(' / ') || 'Base Variant',
-            combinationMap: v.attributes || {},
-            mrp: v.mrp !== null && v.mrp !== undefined ? v.mrp : '',
-            price: v.price,
-            stock: v.stock_quantity,
-            isActive: v.is_active,
-          }));
-          setVariants(formattedVariants);
+          const isSingleBaseVariant =
+            product.variants.length === 1 &&
+            (!firstVariant.attributes || Object.keys(firstVariant.attributes).length === 0);
+
+          if (isSingleBaseVariant) {
+            setBaseVariant({
+              id: firstVariant.id,
+              sku: firstVariant.sku_code || '',
+              price: firstVariant.price,
+              mrp: firstVariant.mrp !== null && firstVariant.mrp !== undefined ? firstVariant.mrp : '',
+              stock: firstVariant.stock_quantity,
+              isActive: firstVariant.is_active,
+            });
+            setVariants([]);
+          } else {
+            const formattedVariants = product.variants.map((v) => ({
+              id: v.id,
+              comboId: Object.values(v.attributes || {}).join('__') || `VAR-${v.id}`,
+              sku: v.sku_code,
+              combinationLabel: Object.entries(v.attributes || {}).map(([k, val]) => `${k}: ${val}`).join(' / ') || 'Base Variant',
+              combinationMap: v.attributes || {},
+              mrp: v.mrp !== null && v.mrp !== undefined ? v.mrp : '',
+              price: v.price,
+              stock: v.stock_quantity,
+              isActive: v.is_active,
+            }));
+            setVariants(formattedVariants);
+          }
         }
 
         setEditLoaded(true);
@@ -398,6 +416,7 @@ export default function SellerAddProductPage() {
     setSelectedCategory(newCat);
     setAttributeValues({});
     setVariants([]);
+    setBaseVariant(null);
     setBackendSubmissionError(null);
     if (newCat.defaultHsn) setHsnCode(newCat.defaultHsn);
     if (newCat.defaultGst) setGstRate(newCat.defaultGst);
@@ -505,6 +524,20 @@ export default function SellerAddProductPage() {
     if (!description.trim()) errors.push("Product Description is required");
     if (!selectedCategory) errors.push("Category selection is required");
 
+    if (variants.length === 0) {
+      if (sellingPrice === '' || sellingPrice === null || sellingPrice === undefined || Number(sellingPrice) <= 0) {
+        errors.push("Selling Price must be greater than 0");
+      }
+      if (stockQuantity === '' || stockQuantity === null || stockQuantity === undefined || Number(stockQuantity) < 0) {
+        errors.push("Available Stock Quantity is required");
+      }
+      if (mrp !== '' && mrp !== null && mrp !== undefined) {
+        if (Number(mrp) < 0 || (sellingPrice !== '' && Number(mrp) < Number(sellingPrice))) {
+          errors.push("MRP must be non-negative and at least the selling price.");
+        }
+      }
+    }
+
     // Check required attributes
     const attrsList = categoryAttributes.length > 0 ? categoryAttributes : (selectedCategory?.attributes || []);
     attrsList.forEach(attr => {
@@ -520,7 +553,7 @@ export default function SellerAddProductPage() {
     });
 
     return errors;
-  }, [title, brand, selectedOfficialBrandId, brandAuthDocument, description, selectedCategory, categoryAttributes, attributeValues]);
+  }, [title, brand, selectedOfficialBrandId, brandAuthDocument, description, selectedCategory, categoryAttributes, attributeValues, variants.length, sellingPrice, stockQuantity, mrp]);
 
   const hasFilledAttributes = Object.keys(attributeValues).length > 0;
 
@@ -568,9 +601,68 @@ export default function SellerAddProductPage() {
     setBrandAuthDocument(authRes);
   };
 
-  // Helper to persist variant updates (PATCH existing variants, POST new variants)
+  // Helper to persist variant updates (PATCH existing variants, POST new variants or base variant)
   const persistProductVariants = async (targetProductId) => {
-    if (!variants || variants.length === 0) return;
+    if (!variants || variants.length === 0) {
+      const hasPrice = sellingPrice !== '' && sellingPrice !== null && sellingPrice !== undefined;
+      const hasStock = stockQuantity !== '' && stockQuantity !== null && stockQuantity !== undefined;
+      if (!hasPrice || !hasStock) return;
+
+      const hasMrp = mrp !== '' && mrp !== null && mrp !== undefined;
+      if (baseVariant?.id) {
+        await apiRequest(`/api/products/vendor/products/${targetProductId}/variants/${baseVariant.id}/`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            price: Number(sellingPrice),
+            mrp: hasMrp ? Number(mrp) : null,
+            stock_quantity: Number(stockQuantity),
+            sku_code: baseSku.trim() || baseVariant.sku,
+            is_active: baseVariant.isActive !== false,
+          }),
+        });
+        setBaseVariant(prev =>
+          prev
+            ? {
+                ...prev,
+                sku: baseSku.trim() || prev.sku,
+                price: Number(sellingPrice),
+                mrp: hasMrp ? Number(mrp) : '',
+                stock: Number(stockQuantity),
+              }
+            : prev
+        );
+        return;
+      }
+
+      const basePayload = {
+        attribute_value_map: {},
+        base_price: Number(sellingPrice),
+        base_stock: Number(stockQuantity),
+      };
+      if (baseSku.trim()) {
+        basePayload.base_sku = baseSku.trim();
+      }
+      if (hasMrp) {
+        basePayload.base_mrp = Number(mrp);
+      }
+
+      const res = await apiRequest(`/api/products/vendor/products/${targetProductId}/variants/`, {
+        method: 'POST',
+        body: JSON.stringify(basePayload),
+      });
+      const createdBase = Array.isArray(res?.variants) ? res.variants[0] : null;
+      if (createdBase?.id) {
+        setBaseVariant({
+          id: createdBase.id,
+          sku: createdBase.sku_code || baseSku.trim(),
+          price: createdBase.price ?? Number(sellingPrice),
+          mrp: createdBase.mrp !== null && createdBase.mrp !== undefined ? createdBase.mrp : (hasMrp ? Number(mrp) : ''),
+          stock: createdBase.stock_quantity ?? Number(stockQuantity),
+          isActive: createdBase.is_active !== false,
+        });
+      }
+      return;
+    }
     // Drafts can be saved before variant SKU, price, and stock are entered.
     if (variants.some(variant => !String(variant.sku || '').trim() || variant.price === '' || variant.price == null || variant.stock === '' || variant.stock == null)) return;
 
@@ -726,6 +818,7 @@ export default function SellerAddProductPage() {
     }
 
     if (validationErrors.length > 0) {
+      setBackendSubmissionError(validationErrors[0]);
       toast.error("Incomplete Listing", validationErrors[0]);
       return;
     }

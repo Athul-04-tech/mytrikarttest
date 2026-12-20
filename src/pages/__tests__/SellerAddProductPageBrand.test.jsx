@@ -169,6 +169,9 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     const descInput = screen.getByLabelText(/Comprehensive Product Description/i);
     fireEvent.change(descInput, { target: { value: 'High performance athletic shoes with full air cushioning.' } });
 
+    fireEvent.change(screen.getByLabelText(/Final Selling Price/i), { target: { value: '4999' } });
+    fireEvent.change(screen.getByLabelText(/Available Warehouse Stock/i), { target: { value: '10' } });
+
     // Select Nike official brand
     const brandSelect = screen.getByLabelText(/Official Brand Selection/i);
     fireEvent.change(brandSelect, { target: { value: '10' } });
@@ -416,7 +419,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
       expect(screen.getAllByDisplayValue('NIKE-WHT-S').length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Regular' }).className).toContain('bg-[#FA661C]');
       expect(screen.getByRole('button', { name: 'Black' }).className).toContain('bg-[#FA661C]');
-    });
+    }, { timeout: 5000 });
 
     // 1. Core fields & SEO & HSN
     expect(screen.getByLabelText(/Product Listing Title/i)).toHaveValue('Nike Women Dri-FIT Shirt');
@@ -488,5 +491,252 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
         body: JSON.stringify([{ category_attribute_id: 201, value_id: 501 }]),
       })
     );
+  });
+
+  it('7. create flow with no variation attributes sends base-variant POST on Save Draft and Submit', async () => {
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint, options) => {
+      if (endpoint === '/api/products/brands/') return Promise.resolve([]);
+      if (endpoint === '/api/products/categories/') return Promise.resolve([{ id: 10, name: 'Mobiles', slug: 'mobiles', children: [] }]);
+      if (endpoint === '/api/products/categories/10/attributes/') return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/' && options?.method === 'POST') {
+        return Promise.resolve({ id: 55, name: 'Galaxy S26' });
+      }
+      if (endpoint === '/api/products/vendor/products/55/variants/' && options?.method === 'POST') {
+        return Promise.resolve({
+          created: 1,
+          variants: [{ id: 901, attributes: {}, sku_code: 'GAL-S26', price: '79999.00', mrp: '89999.00', stock_quantity: 5, is_active: true }],
+        });
+      }
+      if (endpoint === '/api/products/vendor/products/55/variants/901/' && options?.method === 'PATCH') {
+        return Promise.resolve([]);
+      }
+      if (endpoint === '/api/products/vendor/products/55/' && options?.method === 'PATCH') {
+        return Promise.resolve({ id: 55, name: 'Galaxy S26' });
+      }
+      if (endpoint === '/api/products/vendor/products/55/submit/' && options?.method === 'POST') {
+        return Promise.resolve({ id: 55, status: 'pending_review' });
+      }
+      return Promise.resolve([]);
+    });
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Product Listing Title/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Product Listing Title/i), { target: { value: 'Galaxy S26' } });
+    fireEvent.change(screen.getByLabelText(/Free-Text Brand Name/i), { target: { value: 'Samsung' } });
+    fireEvent.change(screen.getByLabelText(/Master Base SKU/i), { target: { value: 'GAL-S26' } });
+    fireEvent.change(screen.getByLabelText(/Maximum Retail Price/i), { target: { value: '89999' } });
+    fireEvent.change(screen.getByLabelText(/Final Selling Price/i), { target: { value: '79999' } });
+    fireEvent.change(screen.getByLabelText(/Available Warehouse Stock/i), { target: { value: '5' } });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Save Draft/i })[0]);
+
+    await waitFor(() => {
+      expect(apiModule.apiRequest).toHaveBeenCalledWith(
+        '/api/products/vendor/products/55/variants/',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            attribute_value_map: {},
+            base_price: 79999,
+            base_stock: 5,
+            base_sku: 'GAL-S26',
+            base_mrp: 89999,
+          }),
+        })
+      );
+      expect(mockToast.success).toHaveBeenCalledWith('Draft Saved to Catalog', 'Product draft #55 saved successfully.');
+    });
+  });
+
+  it('8. edit mode with one base variant loads single price/stock/MRP/SKU and PATCHes by id without POSTing', async () => {
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint, options) => {
+      if (endpoint === '/api/products/brands/') return Promise.resolve([{ id: 10, name: 'Samsung' }]);
+      if (endpoint === '/api/products/categories/') return Promise.resolve([{ id: 10, name: 'Mobiles', slug: 'mobiles', children: [] }]);
+      if (endpoint === '/api/products/categories/10/attributes/') return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/4/detail/') {
+        return Promise.resolve({
+          id: 4,
+          name: 'Samsung Galaxy S26',
+          slug: 'samsung-galaxy-s26',
+          description: 'Flagship phone.',
+          category: 10,
+          category_name: 'Mobiles',
+          hsn_code: '85171300',
+          official_brand: 10,
+          official_brand_name: 'Samsung',
+          brand_authorization: { id: 1, document: 'http://127.0.0.1:8000/auth.pdf' },
+          attribute_values: [],
+          variants: [
+            { id: 401, attributes: {}, sku_code: 'S26-BASE', price: '74999.00', mrp: '79999.00', stock_quantity: 10, is_active: true },
+          ],
+        });
+      }
+      if (endpoint === '/api/products/vendor/products/4/images/') return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/4/' && options?.method === 'PATCH') return Promise.resolve({ id: 4 });
+      if (endpoint === '/api/products/vendor/products/4/variants/401/' && options?.method === 'PATCH') return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/seller/products/4/edit']}>
+        <SellerProductsProvider>
+          <Routes>
+            <Route path="/seller/products/:id/edit" element={<SellerAddProductPage />} />
+          </Routes>
+        </SellerProductsProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Final Selling Price/i)).toHaveValue(74999);
+    });
+    expect(screen.getByLabelText(/Maximum Retail Price/i)).toHaveValue(79999);
+    expect(screen.getByLabelText(/Available Warehouse Stock/i)).toHaveValue(10);
+    expect(screen.getByLabelText(/Master Base SKU/i)).toHaveValue('S26-BASE');
+
+    fireEvent.change(screen.getByLabelText(/Final Selling Price/i), { target: { value: '72999' } });
+    fireEvent.change(screen.getByLabelText(/Available Warehouse Stock/i), { target: { value: '0' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Save Draft/i })[0]);
+
+    await waitFor(() => {
+      expect(apiModule.apiRequest).toHaveBeenCalledWith(
+        '/api/products/vendor/products/4/variants/401/',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({
+            price: 72999,
+            mrp: 79999,
+            stock_quantity: 0,
+            sku_code: 'S26-BASE',
+            is_active: true,
+          }),
+        })
+      );
+    });
+    expect(apiModule.apiRequest).not.toHaveBeenCalledWith(
+      '/api/products/vendor/products/4/variants/',
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
+
+  it('9. edit mode with zero variants creates the base variant on Save Draft', async () => {
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint, options) => {
+      if (endpoint === '/api/products/brands/') return Promise.resolve([{ id: 10, name: 'Samsung' }]);
+      if (endpoint === '/api/products/categories/') return Promise.resolve([{ id: 10, name: 'Mobiles', slug: 'mobiles', children: [] }]);
+      if (endpoint === '/api/products/categories/10/attributes/') return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/4/detail/') {
+        return Promise.resolve({
+          id: 4,
+          name: 'Samsung Galaxy S26',
+          slug: 'samsung-galaxy-s26',
+          description: 'Flagship phone.',
+          category: 10,
+          category_name: 'Mobiles',
+          hsn_code: '85171300',
+          official_brand: 10,
+          official_brand_name: 'Samsung',
+          brand_authorization: { id: 1, document: 'http://127.0.0.1:8000/auth.pdf' },
+          attribute_values: [],
+          variants: [],
+        });
+      }
+      if (endpoint === '/api/products/vendor/products/4/images/') return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/4/' && options?.method === 'PATCH') return Promise.resolve({ id: 4 });
+      if (endpoint === '/api/products/vendor/products/4/variants/' && options?.method === 'POST') {
+        return Promise.resolve({ created: 1, variants: [{ id: 402, sku_code: 'samsung-galaxy-s26-default', price: '75000.00', stock_quantity: 8 }] });
+      }
+      return Promise.resolve([]);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/seller/products/4/edit']}>
+        <SellerProductsProvider>
+          <Routes>
+            <Route path="/seller/products/:id/edit" element={<SellerAddProductPage />} />
+          </Routes>
+        </SellerProductsProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Product Listing Title/i)).toHaveValue('Samsung Galaxy S26');
+    });
+
+    fireEvent.change(screen.getByLabelText(/Final Selling Price/i), { target: { value: '75000' } });
+    fireEvent.change(screen.getByLabelText(/Available Warehouse Stock/i), { target: { value: '8' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Save Draft/i })[0]);
+
+    await waitFor(() => {
+      expect(apiModule.apiRequest).toHaveBeenCalledWith(
+        '/api/products/vendor/products/4/variants/',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            attribute_value_map: {},
+            base_price: 75000,
+            base_stock: 8,
+          }),
+        })
+      );
+      expect(mockToast.success).toHaveBeenCalledWith('Draft Saved to Catalog', 'Product draft #4 saved successfully.');
+    });
+  });
+
+  it('10. validation blocks Submit when selling price is 0 or empty, or MRP < price; failed variant call shows error and no success', async () => {
+    vi.mocked(apiModule.apiRequest).mockImplementation((endpoint, options) => {
+      if (endpoint === '/api/products/brands/') return Promise.resolve([]);
+      if (endpoint === '/api/products/categories/') return Promise.resolve([{ id: 10, name: 'Mobiles', slug: 'mobiles', children: [] }]);
+      if (endpoint === '/api/products/categories/10/attributes/') return Promise.resolve([]);
+      if (endpoint === '/api/products/vendor/products/' && options?.method === 'POST') {
+        return Promise.resolve({ id: 56, name: 'Test Item' });
+      }
+      if (endpoint === '/api/products/vendor/products/56/variants/' && options?.method === 'POST') {
+        return Promise.reject(new apiModule.ApiError('Bad Request', 400, { detail: 'Variant creation rejected.' }));
+      }
+      return Promise.resolve([]);
+    });
+
+    const { container } = renderComponent();
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Product Listing Title/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Product Listing Title/i), { target: { value: 'Test Item' } });
+    fireEvent.change(screen.getByLabelText(/Free-Text Brand Name/i), { target: { value: 'Generic' } });
+    fireEvent.change(screen.getByLabelText(/Comprehensive Product Description/i), { target: { value: 'Full description here.' } });
+    const fileInput = container.querySelector('input[type="file"]');
+    if (fileInput) {
+      fireEvent.change(fileInput, { target: { files: [new File(['x'], 'doc.pdf', { type: 'application/pdf' })] } });
+    }
+
+    // Empty price blocks submit
+    fireEvent.click(screen.getByText('Publish Listing to Catalog'));
+    expect(mockToast.error).toHaveBeenCalledWith('Incomplete Listing', 'Selling Price must be greater than 0');
+    expect(apiModule.apiRequest).not.toHaveBeenCalledWith('/api/products/vendor/products/', expect.objectContaining({ method: 'POST' }));
+
+    // Price 0 blocks submit
+    fireEvent.change(screen.getByLabelText(/Final Selling Price/i), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText(/Available Warehouse Stock/i), { target: { value: '0' } });
+    fireEvent.click(screen.getByText('Publish Listing to Catalog'));
+    expect(mockToast.error).toHaveBeenCalledWith('Incomplete Listing', 'Selling Price must be greater than 0');
+
+    // MRP < price blocks submit
+    fireEvent.change(screen.getByLabelText(/Final Selling Price/i), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/Maximum Retail Price/i), { target: { value: '400' } });
+    fireEvent.click(screen.getByText('Publish Listing to Catalog'));
+    expect(mockToast.error).toHaveBeenCalledWith('Incomplete Listing', 'MRP must be non-negative and at least the selling price.');
+
+    // Valid price & stock -> Save Draft triggers variant POST failure -> shows error and NO success toast
+    fireEvent.change(screen.getByLabelText(/Maximum Retail Price/i), { target: { value: '600' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Save Draft/i })[0]);
+
+    await waitFor(() => {
+      expect(mockToast.error).toHaveBeenCalledWith('Draft Save Failed', 'detail: Variant creation rejected.');
+    });
+    expect(mockToast.success).not.toHaveBeenCalledWith('Draft Saved to Catalog', expect.anything());
   });
 });

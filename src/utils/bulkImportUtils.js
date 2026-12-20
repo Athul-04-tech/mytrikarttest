@@ -1,3 +1,5 @@
+import { sortCategoriesByName } from './categoryUtils';
+
 /**
  * Pure display & API helpers for Seller and Admin Bulk Product Upload screens.
  * Displays server counts and strings verbatim without browser arithmetic.
@@ -182,7 +184,7 @@ export function formatChecklistItems(checklist) {
 export function flattenCategoriesForPicker(tree, parentPath = '') {
   if (!Array.isArray(tree)) return [];
   const list = [];
-  for (const node of tree) {
+  for (const node of sortCategoriesByName(tree)) {
     if (!node || node.id === null || node.id === undefined) continue;
     const nodeName = safeText(node.name, `Category #${node.id}`);
     const label = parentPath ? `${parentPath} › ${nodeName}` : nodeName;
