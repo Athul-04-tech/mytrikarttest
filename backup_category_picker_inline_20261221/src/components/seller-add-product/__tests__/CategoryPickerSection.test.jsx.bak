@@ -1,0 +1,245 @@
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import CategoryPickerSection from '../CategoryPickerSection';
+
+const FOUR_LEVEL_TREE = [
+  {
+    id: 10,
+    name: "Men's Fashion",
+    slug: 'mens-fashion',
+    has_children: true,
+    children: [
+      {
+        id: 20,
+        name: "Men's Clothing",
+        slug: 'mens-clothing',
+        has_children: true,
+        children: [
+          {
+            id: 30,
+            name: 'Shirts',
+            slug: 'mens-shirts',
+            has_children: true,
+            children: [
+              {
+                id: 40,
+                name: 'Casual Shirts',
+                slug: 'mens-casual-shirts',
+                has_children: false,
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 110,
+    name: "Women's Fashion",
+    slug: 'womens-fashion',
+    has_children: true,
+    children: [
+      {
+        id: 120,
+        name: 'Western Wear',
+        slug: 'western-wear',
+        has_children: true,
+        children: [
+          {
+            id: 130,
+            name: 'Shirts',
+            slug: 'womens-shirts',
+            has_children: false,
+            children: [],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+describe('CategoryPickerSection — Compact Search, Multi-Column Browse Modal, and Mobile Drill-Down', () => {
+  it('1. default view shows only search input and Browse all categories button (no stacked grids)', () => {
+    render(
+      <CategoryPickerSection
+        selectedCategory={null}
+        onSelectCategory={vi.fn()}
+        hasFilledAttributes={false}
+        categoriesTree={FOUR_LEVEL_TREE}
+      />
+    );
+
+    expect(
+      screen.getByPlaceholderText('Search your product type (e.g. Shirts, Headphones)')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Browse all categories/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('category-browse-modal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('category-drilldown-tiers')).not.toBeInTheDocument();
+  });
+
+  it('2. search returns full paths, distinguishes duplicate names, and selecting a leaf selects that ID', () => {
+    const onSelect = vi.fn();
+    render(
+      <CategoryPickerSection
+        selectedCategory={null}
+        onSelectCategory={onSelect}
+        hasFilledAttributes={false}
+        categoriesTree={FOUR_LEVEL_TREE}
+      />
+    );
+
+    const searchInput = screen.getByLabelText('Search your product type');
+    fireEvent.change(searchInput, { target: { value: 'shirts' } });
+
+    const results = screen.getByTestId('category-search-results');
+    expect(results).toHaveTextContent("Men's Fashion › Men's Clothing › Shirts");
+    expect(results).toHaveTextContent("Men's Fashion › Men's Clothing › Shirts › Casual Shirts");
+    expect(results).toHaveTextContent("Women's Fashion › Western Wear › Shirts");
+
+    // Pick Women's leaf Shirts (ID 130)
+    fireEvent.click(
+      within(results).getByRole('button', { name: "Women's Fashion › Western Wear › Shirts" })
+    );
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 130, name: 'Shirts' }));
+  });
+
+  it('3. browse modal opens columns in order, disables Select until a leaf is highlighted, and shows State 2 summary', () => {
+    function Harness() {
+      const [selected, setSelected] = React.useState(null);
+      return (
+        <CategoryPickerSection
+          selectedCategory={selected}
+          onSelectCategory={setSelected}
+          hasFilledAttributes={false}
+          categoriesTree={FOUR_LEVEL_TREE}
+        />
+      );
+    }
+
+    render(<Harness />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Browse all categories/i }));
+    const modal = screen.getByTestId('category-browse-modal');
+    const selectBtn = within(modal).getByRole('button', { name: 'Select this category' });
+    expect(selectBtn).toBeDisabled();
+
+    // Level 1: Men's Fashion (non-leaf -> Select stays disabled with hint)
+    const desktopCols = within(modal).getByTestId('browse-desktop-columns');
+    fireEvent.click(within(within(desktopCols).getByTestId('browse-column-1')).getByRole('option', { name: "Men's Fashion" }));
+    expect(selectBtn).toBeDisabled();
+    expect(within(modal).getByText('Choose a more specific category')).toBeInTheDocument();
+    expect(within(modal).getByTestId('browse-modal-live-path')).toHaveTextContent("Men's Fashion");
+
+    // Level 2: Men's Clothing
+    fireEvent.click(within(within(desktopCols).getByTestId('browse-column-2')).getByRole('option', { name: "Men's Clothing" }));
+    expect(selectBtn).toBeDisabled();
+
+    // Level 3: Shirts (has_children: true -> still disabled)
+    fireEvent.click(within(within(desktopCols).getByTestId('browse-column-3')).getByRole('option', { name: 'Shirts' }));
+    expect(selectBtn).toBeDisabled();
+    expect(within(modal).getByTestId('browse-modal-live-path')).toHaveTextContent(
+      "Men's Fashion › Men's Clothing › Shirts"
+    );
+
+    // Level 4: Casual Shirts (leaf -> enabled)
+    fireEvent.click(within(within(desktopCols).getByTestId('browse-column-4')).getByRole('option', { name: 'Casual Shirts' }));
+    expect(selectBtn).toBeEnabled();
+    expect(within(modal).getByTestId('browse-modal-live-path')).toHaveTextContent(
+      "Men's Fashion › Men's Clothing › Shirts › Casual Shirts"
+    );
+
+    // Confirm selection -> modal closes and State 2 compact summary appears with Change button
+    fireEvent.click(selectBtn);
+    expect(screen.queryByTestId('category-browse-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent(
+      "Category: Men's Fashion › Men's Clothing › Shirts › Casual Shirts"
+    );
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+  });
+
+  it('4. edit mode shows saved path in State 2, Change reopens on that path, and non-leaf saved category shows gentle note on Change', () => {
+    const { rerender } = render(
+      <CategoryPickerSection
+        selectedCategory={{
+          id: 40,
+          name: 'Casual Shirts',
+          category_path: [
+            { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+            { id: 20, name: "Men's Clothing", slug: 'mens-clothing' },
+            { id: 30, name: 'Shirts', slug: 'mens-shirts' },
+            { id: 40, name: 'Casual Shirts', slug: 'mens-casual-shirts' },
+          ],
+        }}
+        onSelectCategory={vi.fn()}
+        hasFilledAttributes={false}
+        categoriesTree={FOUR_LEVEL_TREE}
+      />
+    );
+
+    expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent(
+      "Category: Men's Fashion › Men's Clothing › Shirts › Casual Shirts"
+    );
+
+    // Clicking Change reopens modal pre-selected at Casual Shirts
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    const modal = screen.getByTestId('category-browse-modal');
+    expect(within(modal).getByTestId('browse-modal-live-path')).toHaveTextContent(
+      "Men's Fashion › Men's Clothing › Shirts › Casual Shirts"
+    );
+    const desktopCols = within(modal).getByTestId('browse-desktop-columns');
+    expect(
+      within(within(desktopCols).getByTestId('browse-column-4')).getByRole('option', {
+        name: 'Casual Shirts',
+      })
+    ).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+
+    // Saved non-leaf category (older product) opens without error and shows gentle note only when Change is clicked
+    rerender(
+      <CategoryPickerSection
+        selectedCategory={{ id: 30, name: 'Shirts' }}
+        onSelectCategory={vi.fn()}
+        hasFilledAttributes={false}
+        categoriesTree={FOUR_LEVEL_TREE}
+      />
+    );
+    expect(screen.queryByText('Please pick a more specific category')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(screen.getByText('Please pick a more specific category')).toBeInTheDocument();
+  });
+
+  it('5. mobile drill-down supports tapping into children and navigating back up', () => {
+    const onSelect = vi.fn();
+    render(
+      <CategoryPickerSection
+        selectedCategory={null}
+        onSelectCategory={onSelect}
+        hasFilledAttributes={false}
+        categoriesTree={FOUR_LEVEL_TREE}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Browse all categories/i }));
+    const modal = screen.getByTestId('category-browse-modal');
+    const mobilePane = within(modal).getByTestId('browse-mobile-drilldown');
+
+    // Drill down: Women's Fashion -> Western Wear -> Shirts
+    fireEvent.click(within(mobilePane).getByRole('option', { name: "Women's Fashion" }));
+    expect(within(mobilePane).getByRole('option', { name: 'Western Wear' })).toBeInTheDocument();
+
+    // Back button returns to root list
+    fireEvent.click(within(modal).getByRole('button', { name: 'Back to parent category' }));
+    expect(within(mobilePane).getByRole('option', { name: "Men's Fashion" })).toBeInTheDocument();
+
+    // Drill down again and select leaf Shirts (ID 130)
+    fireEvent.click(within(mobilePane).getByRole('option', { name: "Women's Fashion" }));
+    fireEvent.click(within(mobilePane).getByRole('option', { name: 'Western Wear' }));
+    fireEvent.click(within(mobilePane).getByRole('option', { name: 'Shirts' }));
+
+    fireEvent.click(within(modal).getByRole('button', { name: 'Select this category' }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 130, name: 'Shirts' }));
+  });
+});

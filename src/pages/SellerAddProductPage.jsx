@@ -13,7 +13,6 @@ import {
   Loader2 
 } from 'lucide-react';
 import { generateCartesianVariants } from '../utils/variantGenerator';
-import { findFirstLeafCategory } from '../utils/categoryUtils';
 import { useToast } from '../context/ToastContext';
 import { apiRequest } from '../utils/api';
 
@@ -51,6 +50,7 @@ export default function SellerAddProductPage() {
 
   // 1. Category State
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const categoryPickerRef = useRef(null);
 
   // 2. Dynamic Attribute Selections State
   const [attributeValues, setAttributeValues] = useState({});
@@ -278,18 +278,12 @@ export default function SellerAddProductPage() {
         const tree = await apiRequest('/api/products/categories/');
         if (Array.isArray(tree) && tree.length > 0) {
           setCategoriesTree(tree);
-          if (!isEditMode) {
-            const firstCat = findFirstLeafCategory(tree) || tree[0];
-            setSelectedCategory(firstCat);
-          }
         } else {
           setCategoriesTree([]);
-          if (!isEditMode) setSelectedCategory({ id: 1, name: 'General Catalog', attributes: [] });
         }
       } catch (err) {
         console.warn('Backend category fetch failed:', err);
         setCategoriesTree([]);
-        if (!isEditMode) setSelectedCategory({ id: 1, name: 'General Catalog', attributes: [] });
       } finally {
         setIsLoadingCategories(false);
       }
@@ -516,13 +510,13 @@ export default function SellerAddProductPage() {
   // Validation Checks
   const validationErrors = useMemo(() => {
     const errors = [];
+    if (!selectedCategory || !selectedCategory.id) errors.push("Choose a category");
     if (!title.trim()) errors.push("Product Listing Title is required");
     if (!brand.trim()) errors.push("Brand Name is required");
     if ((brand.trim() || selectedOfficialBrandId) && !brandAuthDocument) {
       errors.push("Brand Authorization Document is required for any brand.");
     }
     if (!description.trim()) errors.push("Product Description is required");
-    if (!selectedCategory) errors.push("Category selection is required");
 
     if (variants.length === 0) {
       if (sellingPrice === '' || sellingPrice === null || sellingPrice === undefined || Number(sellingPrice) <= 0) {
@@ -733,8 +727,10 @@ export default function SellerAddProductPage() {
 
   // Save Draft Action (Persists to real backend database row in DRAFT status)
   const handleSaveDraft = async () => {
-    if (!selectedCategory) {
-      toast.error("Category Required", "Please select a catalog category before saving draft.");
+    if (!selectedCategory || !selectedCategory.id) {
+      setBackendSubmissionError("Choose a category");
+      toast.error("Category Required", "Choose a category");
+      categoryPickerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (!title.trim()) {
@@ -810,6 +806,13 @@ export default function SellerAddProductPage() {
   const handleSubmitListing = async (e) => {
     e.preventDefault();
     setBackendSubmissionError(null);
+
+    if (!selectedCategory || !selectedCategory.id) {
+      setBackendSubmissionError("Choose a category");
+      toast.error("Category Required", "Choose a category");
+      categoryPickerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     if ((brand.trim() || selectedOfficialBrandId) && !brandAuthDocument) {
       setBrandAuthError("Brand Authorization Document is required for any brand.");
@@ -1031,99 +1034,112 @@ export default function SellerAddProductPage() {
           <div className="lg:col-span-8 space-y-8">
             
             {/* Step 1: Category Selection */}
-            <CategoryPickerSection 
-              selectedCategory={selectedCategory}
-              onSelectCategory={handleSelectCategory}
-              hasFilledAttributes={hasFilledAttributes}
-              categoriesTree={categoriesTree}
-              isLoadingCategories={isLoadingCategories}
-            />
-
-            {/* Step 2: Dynamic Admin Attributes */}
-            <DynamicAttributesSection 
-              selectedCategory={selectedCategory}
-              categoryAttributes={categoryAttributes}
-              isLoadingAttributes={isLoadingAttributes}
-              attributeValues={attributeValues}
-              onChangeAttribute={handleChangeAttribute}
-              onRequestNewValue={(attr) => setRequestModalAttr(attr)}
-              officialBrands={officialBrands}
-              selectedOfficialBrandId={selectedOfficialBrandId}
-              onOfficialBrandChange={handleOfficialBrandChange}
-              freeTextBrand={brand}
-              onChangeFreeTextBrand={setBrand}
-              onRequestBrand={() => setIsRequestBrandOpen(true)}
-              brandAuthDocument={brandAuthDocument}
-              onUploadBrandAuthDocument={handleUploadBrandAuthDocument}
-              isUploadingBrandAuth={isUploadingBrandAuth}
-              brandAuthError={brandAuthError}
-            />
-
-            {/* Step 3: Variants Matrix OR Single Price/Stock */}
-            {variants.length > 0 ? (
-              <VariantGeneratorSection 
-                variants={variants}
-                onUpdateVariant={handleUpdateVariant}
-                onBulkApplyPrice={handleBulkApplyPrice}
-                onBulkApplyStock={handleBulkApplyStock}
+            <div ref={categoryPickerRef}>
+              <CategoryPickerSection 
+                selectedCategory={selectedCategory}
+                onSelectCategory={handleSelectCategory}
+                hasFilledAttributes={hasFilledAttributes}
+                categoriesTree={categoriesTree}
+                isLoadingCategories={isLoadingCategories}
               />
+            </div>
+
+            {!selectedCategory ? (
+              <div
+                data-testid="choose-category-prompt"
+                className="bg-white rounded-3xl border border-[#EAE3DC] p-6 text-center text-xs font-semibold text-[#6B6058]"
+              >
+                Choose a category to continue.
+              </div>
             ) : (
-              <SinglePriceStockSection 
-                mrp={mrp}
-                setMrp={setMrp}
-                sellingPrice={sellingPrice}
-                setSellingPrice={setSellingPrice}
-                stockQuantity={stockQuantity}
-                setStockQuantity={setStockQuantity}
-                gstRate={gstRate}
-              />
+              <>
+                {/* Step 2: Dynamic Admin Attributes */}
+                <DynamicAttributesSection 
+                  selectedCategory={selectedCategory}
+                  categoryAttributes={categoryAttributes}
+                  isLoadingAttributes={isLoadingAttributes}
+                  attributeValues={attributeValues}
+                  onChangeAttribute={handleChangeAttribute}
+                  onRequestNewValue={(attr) => setRequestModalAttr(attr)}
+                  officialBrands={officialBrands}
+                  selectedOfficialBrandId={selectedOfficialBrandId}
+                  onOfficialBrandChange={handleOfficialBrandChange}
+                  freeTextBrand={brand}
+                  onChangeFreeTextBrand={setBrand}
+                  onRequestBrand={() => setIsRequestBrandOpen(true)}
+                  brandAuthDocument={brandAuthDocument}
+                  onUploadBrandAuthDocument={handleUploadBrandAuthDocument}
+                  isUploadingBrandAuth={isUploadingBrandAuth}
+                  brandAuthError={brandAuthError}
+                />
+
+                {/* Step 3: Variants Matrix OR Single Price/Stock */}
+                {variants.length > 0 ? (
+                  <VariantGeneratorSection 
+                    variants={variants}
+                    onUpdateVariant={handleUpdateVariant}
+                    onBulkApplyPrice={handleBulkApplyPrice}
+                    onBulkApplyStock={handleBulkApplyStock}
+                  />
+                ) : (
+                  <SinglePriceStockSection 
+                    mrp={mrp}
+                    setMrp={setMrp}
+                    sellingPrice={sellingPrice}
+                    setSellingPrice={setSellingPrice}
+                    stockQuantity={stockQuantity}
+                    setStockQuantity={setStockQuantity}
+                    gstRate={gstRate}
+                  />
+                )}
+
+                {/* Step 4: Product Identity & Narrative */}
+                <ProductBasicInfoSection 
+                  title={title}
+                  setTitle={setTitle}
+                  brand={brand}
+                  setBrand={setBrand}
+                  subtitle={subtitle}
+                  setSubtitle={setSubtitle}
+                  description={description}
+                  setDescription={setDescription}
+                  baseSku={baseSku}
+                  setBaseSku={setBaseSku}
+                />
+
+                {/* Step 5: Studio Media Gallery */}
+                <ProductMediaSection productId={savedProductId} />
+
+                {/* Step 6: Shipping & Logistics */}
+                <ShippingComplianceSection 
+                  weightKg={weightKg}
+                  setWeightKg={setWeightKg}
+                  dimensions={dimensions}
+                  setDimensions={setDimensions}
+                  hsnCode={hsnCode}
+                  setHsnCode={setHsnCode}
+                  gstRate={gstRate}
+                  setGstRate={setGstRate}
+                  countryOfOrigin={countryOfOrigin}
+                  setCountryOfOrigin={setCountryOfOrigin}
+                  inheritShippingPolicy={inheritShippingPolicy}
+                  setInheritShippingPolicy={setInheritShippingPolicy}
+                  inheritReturnPolicy={inheritReturnPolicy}
+                  setInheritReturnPolicy={setInheritReturnPolicy}
+                />
+
+                {/* Step 7: SEO Metadata */}
+                <SeoMetadataSection 
+                  metaTitle={metaTitle}
+                  setMetaTitle={setMetaTitle}
+                  metaDescription={metaDescription}
+                  setMetaDescription={setMetaDescription}
+                  title={title}
+                  brand={brand}
+                  sellingPrice={sellingPrice}
+                />
+              </>
             )}
-
-            {/* Step 4: Product Identity & Narrative */}
-            <ProductBasicInfoSection 
-              title={title}
-              setTitle={setTitle}
-              brand={brand}
-              setBrand={setBrand}
-              subtitle={subtitle}
-              setSubtitle={setSubtitle}
-              description={description}
-              setDescription={setDescription}
-              baseSku={baseSku}
-              setBaseSku={setBaseSku}
-            />
-
-            {/* Step 5: Studio Media Gallery */}
-            <ProductMediaSection productId={savedProductId} />
-
-            {/* Step 6: Shipping & Logistics */}
-            <ShippingComplianceSection 
-              weightKg={weightKg}
-              setWeightKg={setWeightKg}
-              dimensions={dimensions}
-              setDimensions={setDimensions}
-              hsnCode={hsnCode}
-              setHsnCode={setHsnCode}
-              gstRate={gstRate}
-              setGstRate={setGstRate}
-              countryOfOrigin={countryOfOrigin}
-              setCountryOfOrigin={setCountryOfOrigin}
-              inheritShippingPolicy={inheritShippingPolicy}
-              setInheritShippingPolicy={setInheritShippingPolicy}
-              inheritReturnPolicy={inheritReturnPolicy}
-              setInheritReturnPolicy={setInheritReturnPolicy}
-            />
-
-            {/* Step 7: SEO Metadata */}
-            <SeoMetadataSection 
-              metaTitle={metaTitle}
-              setMetaTitle={setMetaTitle}
-              metaDescription={metaDescription}
-              setMetaDescription={setMetaDescription}
-              title={title}
-              brand={brand}
-              sellingPrice={sellingPrice}
-            />
 
           </div>
 
@@ -1144,17 +1160,17 @@ export default function SellerAddProductPage() {
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between" data-testid="checklist-category-schema">
                   <span className="text-[#6B6058]">Category & Schema</span>
                   {selectedCategory ? (
-                    <CheckCircle2 className="w-4 h-4 text-[#FA661C]" />
+                    <CheckCircle2 className="w-4 h-4 text-[#FA661C]" data-testid="checklist-category-done" />
                   ) : (
-                    <span className="w-2 h-2 rounded-full bg-[#D7263D]" />
+                    <span className="w-2 h-2 rounded-full bg-[#D7263D]" data-testid="checklist-category-pending" />
                   )}
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[#6B6058]">Required Specifications</span>
-                  {(categoryAttributes.length > 0 ? categoryAttributes : (selectedCategory?.attributes || []))
+                  {selectedCategory && (categoryAttributes.length > 0 ? categoryAttributes : (selectedCategory?.attributes || []))
                     .filter(a => a.is_required || a.required)
                     .every(a => attributeValues[a.id]) ? (
                     <CheckCircle2 className="w-4 h-4 text-[#FA661C]" />
@@ -1164,7 +1180,11 @@ export default function SellerAddProductPage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[#6B6058]">Pricing & Variations ({variants.length > 0 ? `${variants.length} Variants` : 'Single'})</span>
-                  <CheckCircle2 className="w-4 h-4 text-[#FA661C]" />
+                  {selectedCategory ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#FA661C]" />
+                  ) : (
+                    <span className="w-2 h-2 rounded-full bg-[#D7263D]" />
+                  )}
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[#6B6058]">Product Identity & HSN</span>

@@ -46,17 +46,26 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     );
   };
 
+  const chooseCategoryViaSearch = async (queryText, expectedOptionName) => {
+    const searchInput = await screen.findByPlaceholderText('Search your product type (e.g. Shirts, Headphones)');
+    fireEvent.change(searchInput, { target: { value: queryText } });
+    const optionBtn = await screen.findByRole('button', { name: expectedOptionName });
+    fireEvent.click(optionBtn);
+  };
+
   it('1. fixes hardcoded default: free-text brand starts blank, NOT "Apex Electronics Direct"', async () => {
     vi.mocked(apiModule.apiRequest).mockImplementation((endpoint) => {
       if (endpoint.includes('/api/products/brands/')) return Promise.resolve([]);
+      if (endpoint.includes('/api/products/categories/')) return Promise.resolve([{ id: 99, name: 'General', children: [] }]);
       if (endpoint.includes('/api/products/vendor/')) return Promise.resolve([]);
       return Promise.resolve([]);
     });
 
     renderComponent();
+    await chooseCategoryViaSearch('Gen', 'General');
 
     await waitFor(() => {
-      const brandInput = screen.getByPlaceholderText('Enter brand name (e.g. Generic, Custom Brand)');
+      const brandInput = screen.getByLabelText(/Free-Text Brand Name/i);
       expect(brandInput.value).toBe('');
       expect(brandInput.value).not.toBe('Apex Electronics Direct');
     });
@@ -70,10 +79,12 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
 
     vi.mocked(apiModule.apiRequest).mockImplementation((endpoint) => {
       if (endpoint.includes('/api/products/brands/')) return Promise.resolve(mockBrands);
+      if (endpoint.includes('/api/products/categories/')) return Promise.resolve([{ id: 99, name: 'General', children: [] }]);
       return Promise.resolve([]);
     });
 
     renderComponent();
+    await chooseCategoryViaSearch('Gen', 'General');
 
     await waitFor(() => {
       expect(screen.getByText('Nike')).toBeTruthy();
@@ -97,6 +108,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
   it('3. allows requesting a brand not on the list via governance modal submitting to POST /api/products/vendor/brand-requests/', async () => {
     vi.mocked(apiModule.apiRequest).mockImplementation((endpoint, options) => {
       if (endpoint.includes('/api/products/brands/')) return Promise.resolve([]);
+      if (endpoint.includes('/api/products/categories/')) return Promise.resolve([{ id: 99, name: 'General', children: [] }]);
       if (endpoint.includes('/api/products/vendor/brand-requests/') && options?.method === 'POST') {
         return Promise.resolve({ id: 99, requested_name: 'Acme Brand', status: 'pending' });
       }
@@ -104,6 +116,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     });
 
     renderComponent();
+    await chooseCategoryViaSearch('Gen', 'General');
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Request Brand/i })).toBeTruthy();
@@ -157,6 +170,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     });
 
     const { container } = renderComponent();
+    await chooseCategoryViaSearch('Gen', 'General');
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Official Brand Selection/i)).toBeTruthy();
@@ -260,16 +274,35 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
       return Promise.resolve([]);
     });
 
-    // Create mode: defaults to first leaf (ID 4: Fashion > Men > Shirts > Linen Shirts)
+    // Create mode: starts with NO selected category (State 1), hides dependent sections, blocks Save Draft & Publish
     const r1 = renderComponent();
     await waitFor(() => {
-      expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent(
-        'Fashion › Men › Shirts › Linen Shirts (ID: 4)'
-      );
+      expect(screen.getByPlaceholderText('Search your product type (e.g. Shirts, Headphones)')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('choose-category-prompt')).toHaveTextContent('Choose a category to continue.');
+    expect(screen.queryByLabelText(/Product Listing Title/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('checklist-category-pending')).toBeInTheDocument();
+
+    // Save Draft & Publish blocked with no category and send no POST request
+    fireEvent.click(screen.getAllByRole('button', { name: /Save Draft/i })[0]);
+    expect(mockToast.error).toHaveBeenCalledWith('Category Required', 'Choose a category');
+    fireEvent.click(screen.getByText('Publish Listing to Catalog'));
+    expect(mockToast.error).toHaveBeenCalledWith('Category Required', 'Choose a category');
+    expect(apiModule.apiRequest).not.toHaveBeenCalledWith('/api/products/vendor/products/', expect.anything());
+
+    // Choosing a category via search loads attributes/schema and ticks Category & Schema checklist
+    await chooseCategoryViaSearch('Linen', 'Fashion › Men › Shirts › Linen Shirts');
+    await waitFor(() => {
+      expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent(
+        'Category: Fashion › Men › Shirts › Linen Shirts'
+      );
+      expect(screen.getByTestId('checklist-category-done')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Product Listing Title/i)).toBeInTheDocument();
+    });
+    expect(apiModule.apiRequest).toHaveBeenCalledWith('/api/products/categories/4/attributes/');
     r1.unmount();
 
-    // Edit mode: highlights ID 6 (Women > Shirts) without colliding with Men > Shirts
+    // Edit mode: shows Women > Shirts in State 2 and highlights ID 6 when Change is clicked
     render(
       <MemoryRouter initialEntries={['/seller/products/77/edit']}>
         <SellerProductsProvider>
@@ -281,9 +314,11 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent('Women › Shirts (ID: 6)');
-      expect(screen.getByRole('button', { name: /Shirts/i })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('selected-category-path-banner')).toHaveTextContent('Category: Women › Shirts');
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    const inlineBrowser = screen.getByTestId('category-browse-inline');
+    expect(inlineBrowser.querySelector('[data-testid="browse-column-2"] [aria-selected="true"]')).toHaveTextContent('Shirts');
   });
 
   it('6. edit mode loads all published product fields (official_brand, brand_authorization, description, mrp, variants, dropdown & variation attributes, meta, images) and submits without re-uploading or wiping variants', async () => {
@@ -520,6 +555,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     });
 
     renderComponent();
+    await chooseCategoryViaSearch('Mob', 'Mobiles');
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Product Listing Title/i)).toBeInTheDocument();
@@ -701,6 +737,7 @@ describe('SellerAddProductPage — Official Brand Authorization & Governance Flo
     });
 
     const { container } = renderComponent();
+    await chooseCategoryViaSearch('Mob', 'Mobiles');
     await waitFor(() => {
       expect(screen.getByLabelText(/Product Listing Title/i)).toBeInTheDocument();
     });

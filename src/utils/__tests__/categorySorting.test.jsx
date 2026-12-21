@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { sortCategoriesByName } from '../categoryUtils';
@@ -193,18 +193,36 @@ describe('Alphabetical Category Sorting', () => {
       />
     );
 
-    const level0 = screen.getByTestId('category-level-1');
-    const level1 = screen.getByTestId('category-level-2');
-    const level2 = screen.getByTestId('category-level-3');
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    const desktopCols = screen.getByTestId('browse-desktop-columns');
+    const level0 = within(desktopCols).getByTestId('browse-column-1');
+    const level1 = within(desktopCols).getByTestId('browse-column-2');
+    const level2 = within(desktopCols).getByTestId('browse-column-3');
 
     const getLabels = (container) =>
       within(container)
-        .getAllByRole('button')
-        .map((b) => b.textContent.replace(/Has sub-categories/g, '').replace(/›/g, '').trim());
+        .getAllByRole('option')
+        .map((b) => b.textContent.trim());
 
     expect(getLabels(level0)).toEqual(['Beauty', 'Electronics', 'Home & Living']);
     expect(getLabels(level1)).toEqual(['Audio', 'Mobiles']);
     expect(getLabels(level2)).toEqual(['Headphones', 'Speakers']);
+
+    // Search results are also sorted A-Z
+    const searchInput = screen.getByLabelText('Search your product type');
+    fireEvent.change(searchInput, { target: { value: 'e' } });
+    const searchLabels = within(screen.getByTestId('category-search-results'))
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label'));
+    expect(searchLabels).toEqual([
+      'Beauty',
+      'Electronics',
+      'Electronics › Audio',
+      'Electronics › Audio › Headphones',
+      'Electronics › Audio › Speakers',
+      'Electronics › Mobiles',
+      'Home & Living',
+    ]);
   });
 });
 
