@@ -124,6 +124,17 @@ describe('SellerProductDetailPage — Single Product Specification View', () => 
         { id: 30, name: 'Shirts', slug: 'mens-shirts' },
       ],
       status: 'published',
+      additional_categories: [
+        {
+          id: 25,
+          name: 'Casual Shirts',
+          slug: 'casual-shirts',
+          path: [
+            { id: 10, name: "Men's Fashion", slug: 'mens-fashion' },
+            { id: 25, name: 'Casual Shirts', slug: 'casual-shirts' },
+          ],
+        },
+      ],
       variants: [],
       attribute_values: [],
       images: [],
@@ -143,6 +154,7 @@ describe('SellerProductDetailPage — Single Product Specification View', () => 
     });
     expect(screen.getByRole('link', { name: "Men's Clothing" })).toHaveAttribute('href', '/category/mens-clothing');
     expect(screen.getByRole('link', { name: 'Shirts' })).toHaveAttribute('href', '/category/mens-shirts');
+    expect(screen.getByTestId('seller-detail-additional-categories')).toHaveTextContent("Men's Fashion › Casual Shirts");
     expect(
       screen.getByText('This product has no price or stock set, so it is not purchasable in the store. Edit it and add a price and stock.')
     ).toBeInTheDocument();

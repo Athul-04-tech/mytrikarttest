@@ -31,6 +31,8 @@ export default function ProductReviewModule() {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [removeExtraConfirm, setRemoveExtraConfirm] = useState(null);
+  const [removingExtra, setRemovingExtra] = useState(false);
 
   // Expanded detail drawer / card state
   const [expandedProductId, setExpandedProductId] = useState(null);
@@ -141,6 +143,26 @@ export default function ProductReviewModule() {
       toast.error("Rejection Failed", "Unable to complete rejection. Please try again.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmRemoveExtra = async () => {
+    if (!removeExtraConfirm) return;
+    const { productId, categoryId, pathLabel } = removeExtraConfirm;
+    setRemovingExtra(true);
+    try {
+      await apiRequest(
+        `/api/products/admin/products/${productId}/additional-categories/${categoryId}/`,
+        { method: 'DELETE' }
+      );
+      toast.success('Additional Category Removed', `Removed "${pathLabel}" from product #${productId}.`);
+      setRemoveExtraConfirm(null);
+      await fetchPendingProducts();
+    } catch (err) {
+      const msg = err.data?.detail || err.message || 'Could not remove additional category.';
+      toast.error('Remove Failed', msg);
+    } finally {
+      setRemovingExtra(false);
     }
   };
 
@@ -396,6 +418,53 @@ export default function ProductReviewModule() {
                 {isExpanded && (
                   <div className="border-t border-[#EAE3DC] bg-[#FFF8F2]/60 p-5 space-y-5 animate-reveal text-xs">
                     
+                    {/* Category Breakdown */}
+                    <div className="bg-white p-3.5 rounded-xl border border-[#EAE3DC] space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-[#6B6058] uppercase text-[10px] tracking-wider">
+                          Main category
+                        </span>
+                        <span className="font-bold text-[#1A2420]">
+                          {formatCategoryPath(product.category_path, product.category_name || 'N/A')}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-start justify-between gap-2 pt-2 border-t border-[#EAE3DC]/60">
+                        <span className="font-bold text-[#6B6058] uppercase text-[10px] tracking-wider pt-0.5">
+                          Additional categories
+                        </span>
+                        {Array.isArray(product.additional_categories) && product.additional_categories.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 justify-end">
+                            {product.additional_categories.map((extra) => {
+                              const extraPath = formatCategoryPath(extra.path, extra.name);
+                              return (
+                                <span
+                                  key={extra.id}
+                                  className="inline-flex items-center gap-1.5 bg-[#FFF3EC] border border-[#FF811A]/30 text-[#FA661C] px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                                >
+                                  <span>{extraPath}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRemoveExtraConfirm({
+                                        productId: product.id,
+                                        categoryId: extra.id,
+                                        pathLabel: extraPath,
+                                      })
+                                    }
+                                    className="text-[10px] font-extrabold text-[#D7263D] hover:underline cursor-pointer"
+                                  >
+                                    Remove
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-[#6B6058]">None</span>
+                        )}
+                      </div>
+                    </div>
+
                     {/* Description */}
                     <div>
                       <h4 className="font-bold text-[#FA661C] uppercase text-[10px] tracking-wider mb-1">
@@ -506,6 +575,39 @@ export default function ProductReviewModule() {
       )}
 
       {/* 6. Rejection Modal with Mandatory Reason */}
+      {removeExtraConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Remove additional category"
+          className="fixed inset-0 bg-[#1A1A1A]/70 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-3xl border border-[#EAE3DC] max-w-md w-full p-6 shadow-2xl space-y-4 text-xs">
+            <h3 className="font-['Outfit'] font-extrabold text-base text-[#1A1A1A]">
+              Remove {removeExtraConfirm.pathLabel} from this product?
+            </h3>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={removingExtra}
+                onClick={() => setRemoveExtraConfirm(null)}
+                className="px-4 py-2 rounded-xl border border-[#EAE3DC] bg-white text-[#6B6058] font-bold hover:bg-[#FFF8F2] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={removingExtra}
+                onClick={handleConfirmRemoveExtra}
+                className="px-4 py-2 rounded-xl bg-[#D7263D] hover:bg-[#b01c30] text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {removingExtra ? 'Removing...' : 'Confirm Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {rejectModalProduct && (
         <div className="fixed inset-0 bg-[#1A1A1A]/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-[#EAE3DC] p-6 max-w-md w-full shadow-2xl space-y-4 animate-scale-up">

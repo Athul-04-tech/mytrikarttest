@@ -314,6 +314,29 @@ export default function SellerProductDetailPage() {
                     </span>
                   </div>
 
+                  {Array.isArray(product.additional_categories) && product.additional_categories.length > 0 && (
+                    <div
+                      data-testid="seller-detail-additional-categories"
+                      className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#6B6058]"
+                    >
+                      <span className="font-bold">Also in:</span>
+                      {product.additional_categories.map((cat) => {
+                        const label =
+                          Array.isArray(cat.path) && cat.path.length > 0
+                            ? cat.path.map((n) => n.name).filter(Boolean).join(' › ')
+                            : cat.name;
+                        return (
+                          <span
+                            key={cat.id}
+                            className="bg-[#FFF3EC] text-[#FA661C] border border-[#FF811A]/30 px-2 py-0.5 rounded-full font-semibold"
+                          >
+                            {label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <div>
                     <h3 className="text-xs font-bold text-[#6B6058] uppercase tracking-wider">Product Description</h3>
                     <p className="text-xs text-[#1A2420] mt-1.5 leading-relaxed bg-[#FFF8F2]/40 p-3.5 rounded-2xl border border-[#EAE3DC]">

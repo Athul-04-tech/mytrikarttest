@@ -229,4 +229,61 @@ describe('ProductReviewModule Component', () => {
       expect(screen.getByText("Men's Fashion › Men's Clothing › Shirts › Linen Shirts")).toBeTruthy();
     });
   });
+
+  it('6. shows Main category and Additional categories separately in expanded review and removes an extra via DELETE', async () => {
+    const productWithExtras = {
+      ...mockPendingProducts[0],
+      id: 401,
+      name: 'Ayurvedic Hair Oil',
+      category_name: 'Ayurvedic Oil',
+      category_path: [
+        { id: 10, name: 'Beauty', slug: 'beauty' },
+        { id: 11, name: 'Ayurvedic Oil', slug: 'ayurvedic-oil' },
+      ],
+      additional_categories: [
+        {
+          id: 22,
+          name: 'Hair Oil',
+          slug: 'hair-oil',
+          path: [
+            { id: 10, name: 'Beauty', slug: 'beauty' },
+            { id: 22, name: 'Hair Oil', slug: 'hair-oil' },
+          ],
+        },
+      ],
+    };
+
+    let currentList = [productWithExtras];
+    apiModule.apiRequest.mockImplementation(async (url, opts) => {
+      if (url === '/api/products/admin/products/') return currentList;
+      if (url === '/api/products/admin/products/401/additional-categories/22/' && opts?.method === 'DELETE') {
+        currentList = [{ ...productWithExtras, additional_categories: [] }];
+        return { removed: true };
+      }
+      return [];
+    });
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText('Ayurvedic Hair Oil')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Review Details/i }));
+    expect(screen.getByText('Main category')).toBeTruthy();
+    expect(screen.getByText('Additional categories')).toBeTruthy();
+    expect(screen.getByText('Beauty › Hair Oil')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByText('Remove Beauty › Hair Oil from this product?')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Remove' }));
+    await waitFor(() => {
+      expect(apiModule.apiRequest).toHaveBeenCalledWith(
+        '/api/products/admin/products/401/additional-categories/22/',
+        expect.objectContaining({ method: 'DELETE' })
+      );
+      expect(screen.queryByText('Beauty › Hair Oil')).toBeNull();
+    });
+  });
 });

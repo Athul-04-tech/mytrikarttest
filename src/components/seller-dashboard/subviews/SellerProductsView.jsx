@@ -295,9 +295,14 @@ export default function SellerProductsView({ onNavigateToAddProduct }) {
 
                       {/* Category */}
                       <td className="p-3.5 font-semibold text-[#1A2420]">
-                        <span className="bg-[#FFF3EC] text-[#FA661C] px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[#FF811A]/20">
+                        <span className="bg-[#FFF3EC] text-[#FA661C] px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[#FF811A]/20 inline-block">
                           {product.category_name || `Category #${product.category}`}
                         </span>
+                        {Array.isArray(product.additional_categories) && product.additional_categories.length > 0 && (
+                          <p className="text-[10px] text-[#6B6058] mt-1 font-medium">
+                            Also in: {product.additional_categories.map((c) => c.name).filter(Boolean).join(', ')}
+                          </p>
+                        )}
                       </td>
 
                       {/* Status */}

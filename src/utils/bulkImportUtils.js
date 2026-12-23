@@ -12,6 +12,7 @@ export const BULK_TEMPLATE_NOTES = [
   'Do not leave an example row.',
   'Excel can remove leading zeros from codes such as HSN and SKU; format those columns as Text.',
   'Images are added after import.',
+  'Optional column additional_category_paths: up to 3 extra categories, full paths separated by |. Existing products (already uploaded SKUs) are skipped; change extras on the product screen.',
 ];
 
 export const BULK_IMPORT_STATUS_META = {

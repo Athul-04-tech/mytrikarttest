@@ -291,6 +291,32 @@ export default function ProductDetailPage({ isLoggedIn, currentUser, onLogout })
               <span className="font-bold text-[#FA661C] truncate max-w-[200px]">{product.name}</span>
             </nav>
 
+            {Array.isArray(product.additional_categories) && product.additional_categories.length > 0 && (
+              <div
+                data-testid="public-additional-categories"
+                className="text-xs text-[#6B6058] flex flex-wrap items-center gap-1.5 -mt-3"
+              >
+                <span>Also in:</span>
+                {product.additional_categories.map((cat, idx) => {
+                  const label =
+                    Array.isArray(cat.path) && cat.path.length > 0
+                      ? cat.path.map((n) => n.name).filter(Boolean).join(' › ')
+                      : cat.name;
+                  return (
+                    <React.Fragment key={cat.id}>
+                      {idx > 0 && <span>,</span>}
+                      <Link
+                        to={`/category/${cat.id}`}
+                        className="font-medium text-[#FA661C] hover:underline"
+                      >
+                        {label}
+                      </Link>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Storefront Product-Page-Top Ad Slot (renders nothing when flag is off or no ad is served) */}
             <SponsoredAdSlot placement="product_page_top" productId={product.id || id} />
 

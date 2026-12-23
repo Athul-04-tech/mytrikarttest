@@ -17,7 +17,7 @@ import { useToast } from '../context/ToastContext';
 import { apiRequest } from '../utils/api';
 
 // Modular Sections
-import CategoryPickerSection from '../components/seller-add-product/CategoryPickerSection';
+import CategoryPickerSection, { AdditionalCategoriesSection } from '../components/seller-add-product/CategoryPickerSection';
 import DynamicAttributesSection from '../components/seller-add-product/DynamicAttributesSection';
 import VariantGeneratorSection from '../components/seller-add-product/VariantGeneratorSection';
 import SinglePriceStockSection from '../components/seller-add-product/SinglePriceStockSection';
@@ -50,6 +50,11 @@ export default function SellerAddProductPage() {
 
   // 1. Category State
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [additionalCategories, setAdditionalCategories] = useState([]);
+  const [additionalCategoriesTouched, setAdditionalCategoriesTouched] = useState(false);
+  const [additionalCategoriesError, setAdditionalCategoriesError] = useState(null);
+  const [additionalRemovedNotice, setAdditionalRemovedNotice] = useState(null);
+  const [reviewInfoNotice, setReviewInfoNotice] = useState(null);
   const categoryPickerRef = useRef(null);
 
   // 2. Dynamic Attribute Selections State
@@ -161,6 +166,23 @@ export default function SellerAddProductPage() {
             name: product.category_name || `Category #${product.category}`,
             category_path: Array.isArray(product.category_path) ? product.category_path : null,
           });
+        }
+
+        if (Array.isArray(product.additional_categories)) {
+          setAdditionalCategories(
+            product.additional_categories.map((cat) => ({
+              id: cat.id,
+              name: cat.name,
+              slug: cat.slug,
+              path: Array.isArray(cat.path) ? cat.path : [],
+              fullPath:
+                Array.isArray(cat.path) && cat.path.length > 0
+                  ? cat.path.map((n) => n.name).filter(Boolean).join(' › ')
+                  : cat.name,
+            }))
+          );
+        } else {
+          setAdditionalCategories([]);
         }
 
         const attrMap = {};
@@ -412,6 +434,19 @@ export default function SellerAddProductPage() {
     setVariants([]);
     setBaseVariant(null);
     setBackendSubmissionError(null);
+    setAdditionalCategoriesError(null);
+    if (newCat?.id != null) {
+      setAdditionalCategories((prev) => {
+        const filtered = prev.filter((item) => String(item.id) !== String(newCat.id));
+        if (filtered.length !== prev.length) {
+          setAdditionalCategoriesTouched(true);
+          setAdditionalRemovedNotice('Removed because it is now your main category.');
+        } else {
+          setAdditionalRemovedNotice(null);
+        }
+        return filtered;
+      });
+    }
     if (newCat.defaultHsn) setHsnCode(newCat.defaultHsn);
     if (newCat.defaultGst) setGstRate(newCat.defaultGst);
     if (newCat.suggestedWeightKg) setWeightKg(newCat.suggestedWeightKg);
@@ -740,6 +775,8 @@ export default function SellerAddProductPage() {
 
     setIsSavingDraft(true);
     setBackendSubmissionError(null);
+    setAdditionalCategoriesError(null);
+    setReviewInfoNotice(null);
 
     const generatedSlug = slug.trim() || title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     const productPayload = {
@@ -755,23 +792,27 @@ export default function SellerAddProductPage() {
       refund_warranty_override_enabled: !inheritReturnPolicy,
       official_brand: selectedOfficialBrandId ? Number(selectedOfficialBrandId) : null
     };
+    if (isEditMode || additionalCategoriesTouched || additionalCategories.length > 0) {
+      productPayload.additional_category_ids = additionalCategories.map((c) => c.id);
+    }
 
     let productId = savedProductId;
+    let savedProductResponse = null;
     try {
       if (productId) {
         // Update existing product row via PATCH /api/products/vendor/products/<pk>/
-        await apiRequest(`/api/products/vendor/products/${productId}/`, {
+        savedProductResponse = await apiRequest(`/api/products/vendor/products/${productId}/`, {
           method: 'PATCH',
           body: JSON.stringify(productPayload)
         });
       } else {
         // Create new product row via POST /api/products/vendor/products/
-        const created = await apiRequest('/api/products/vendor/products/', {
+        savedProductResponse = await apiRequest('/api/products/vendor/products/', {
           method: 'POST',
           body: JSON.stringify(productPayload)
         });
-        productId = created.id;
-        setSavedProductId(created.id);
+        productId = savedProductResponse.id;
+        setSavedProductId(savedProductResponse.id);
       }
 
       // Persist attributes and variants via dedicated endpoints
@@ -788,9 +829,23 @@ export default function SellerAddProductPage() {
       };
       localStorage.setItem('mytrikart_seller_product_draft', JSON.stringify(draftData));
 
+      const infoMessage =
+        savedProductResponse?.message ||
+        savedProductResponse?.review_notice ||
+        savedProductResponse?.detail;
+      if (infoMessage && typeof infoMessage === 'string') {
+        setReviewInfoNotice(infoMessage);
+        toast.info('Review Notice', infoMessage);
+      }
       toast.success("Draft Saved to Catalog", `Product draft #${productId} saved successfully.`);
     } catch (err) {
       console.error('Failed to save product draft:', err);
+      const extraCatErr = err.data?.additional_category_ids;
+      if (extraCatErr) {
+        setAdditionalCategoriesError(
+          Array.isArray(extraCatErr) ? extraCatErr.join(' ') : String(extraCatErr)
+        );
+      }
       let errMsg = err.message || 'Failed to save product draft row';
       if (err.data && typeof err.data === 'object') {
         errMsg = Object.entries(err.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ');
@@ -827,6 +882,8 @@ export default function SellerAddProductPage() {
     }
 
     setIsSubmitting(true);
+    setAdditionalCategoriesError(null);
+    setReviewInfoNotice(null);
 
     const generatedSlug = slug.trim() || title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
@@ -844,6 +901,9 @@ export default function SellerAddProductPage() {
       refund_warranty_override_enabled: !inheritReturnPolicy,
       official_brand: selectedOfficialBrandId ? Number(selectedOfficialBrandId) : null
     };
+    if (isEditMode || additionalCategoriesTouched || additionalCategories.length > 0) {
+      productPayload.additional_category_ids = additionalCategories.map((c) => c.id);
+    }
 
     let createdProduct = null;
     try {
@@ -860,9 +920,23 @@ export default function SellerAddProductPage() {
         setSavedProductId(createdProduct.id);
       }
 
+      const infoMessage =
+        createdProduct?.message ||
+        createdProduct?.review_notice ||
+        createdProduct?.detail;
+      if (infoMessage && typeof infoMessage === 'string') {
+        setReviewInfoNotice(infoMessage);
+        toast.info('Review Notice', infoMessage);
+      }
       toast.info("Product Saved", `Product record ID #${createdProduct.id} ready for submission.`);
     } catch (err) {
       console.error('Failed to create bare product:', err);
+      const extraCatErr = err.data?.additional_category_ids;
+      if (extraCatErr) {
+        setAdditionalCategoriesError(
+          Array.isArray(extraCatErr) ? extraCatErr.join(' ') : String(extraCatErr)
+        );
+      }
       let errMsg = err.message || 'Failed to create product record';
       if (err.data && typeof err.data === 'object') {
         errMsg = Object.entries(err.data).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ');
@@ -1033,6 +1107,17 @@ export default function SellerAddProductPage() {
           {/* Left / Center: Full Sequential Form (8 Cols on Desktop) */}
           <div className="lg:col-span-8 space-y-8">
             
+            {reviewInfoNotice && (
+              <div
+                role="status"
+                data-testid="review-info-notice"
+                className="p-4 rounded-2xl bg-[#FFF8F2] border border-[#FF811A]/50 text-xs font-bold text-[#FA661C] flex items-center gap-2.5"
+              >
+                <Info className="w-4 h-4 shrink-0 text-[#FF811A]" />
+                <span>{reviewInfoNotice}</span>
+              </div>
+            )}
+
             {/* Step 1: Category Selection */}
             <div ref={categoryPickerRef}>
               <CategoryPickerSection 
@@ -1043,6 +1128,29 @@ export default function SellerAddProductPage() {
                 isLoadingCategories={isLoadingCategories}
               />
             </div>
+
+            <AdditionalCategoriesSection
+              mainCategory={selectedCategory}
+              additionalCategories={additionalCategories}
+              onAddCategory={(cat) => {
+                setAdditionalCategoriesTouched(true);
+                setAdditionalCategoriesError(null);
+                setAdditionalRemovedNotice(null);
+                setAdditionalCategories((prev) =>
+                  prev.some((c) => String(c.id) === String(cat.id)) || prev.length >= 3
+                    ? prev
+                    : [...prev, cat]
+                );
+              }}
+              onRemoveCategory={(catId) => {
+                setAdditionalCategoriesTouched(true);
+                setAdditionalCategoriesError(null);
+                setAdditionalCategories((prev) => prev.filter((c) => String(c.id) !== String(catId)));
+              }}
+              categoriesTree={categoriesTree}
+              error={additionalCategoriesError}
+              removedNotice={additionalRemovedNotice}
+            />
 
             {!selectedCategory ? (
               <div
